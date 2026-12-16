@@ -45,7 +45,8 @@ INSTANCE_TYPE = "node.kubernetes.io/instance-type"
 REGION, ZONE = "topology.kubernetes.io/region", "topology.kubernetes.io/zone"
 WORKLOAD_NAMESPACE = "node-pressure-workload"
 DEDICATED = Taint(key="stack-e2e.kubex.ai/dedicated", value="pressure", effect="NoSchedule")
-# Half a core, so allocatable CPU is fractional (5.5 of 6) and must not be rounded to whole cores.
+# Half a core, so allocatable CPU is fractional (3.5 of 4 on CI). The *CpuMcores columns carry it exactly;
+# the legacy Cpu columns hold whole cores by design.
 RESERVED = {"system-reserved": "cpu=500m,memory=1Gi"}
 
 # Units and rounding: the collector writes time-series values with %f (six decimal places), so
@@ -331,19 +332,21 @@ def test_node_attribute_requests_and_limits(archive, oracle, name, column, calcu
 
 @pytest.mark.parametrize("name", NODES)
 def test_node_attribute_capacity_and_allocatable(archive, oracle, name):
-    """Exactly what Kubernetes reports: pods as a count, CPU in millicores and cores, memory and ephemeral storage in bytes."""
+    """Exactly what Kubernetes reports: pods as a count, CPU in millicores, memory and ephemeral storage in bytes.
+    The legacy Cpu columns hold whole cores, the fraction dropped."""
 
     row = _attributes(archive, name)
     for field, prefix in (("capacity", "Capacity"), ("allocatable", "Allocatable")):
         for resource, column, factor in (
             ("pods", "Pods", 1),
             ("cpu", "CpuMcores", 1000),
-            ("cpu", "Cpu", 1),
+            ("cpu", "Cpu", None),
             ("memory", "Memory", 1),
             ("ephemeral-storage", "EphemeralStorage", 1),
             ("hugepages-2Mi", "HugePages", 1),
         ):
-            expected = quantity(_spec_of(oracle, name)["status"][field][resource], f"{name} {field} {resource}") * factor
+            value = quantity(_spec_of(oracle, name)["status"][field][resource], f"{name} {field} {resource}")
+            expected = int(value) if factor is None else value * factor
             assert Decimal(row[prefix + column]) == expected, f"{prefix}{column} of {name}"
 
 

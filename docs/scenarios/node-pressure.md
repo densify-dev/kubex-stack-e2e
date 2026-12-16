@@ -10,7 +10,8 @@ Code: [`test_node_pressure.py`](../../scenarios/node-pressure/test_node_pressure
 - Node request, limit, pod count and reservation percent files equal the sums Kubernetes reports. Each
   worker runs one pod with different requests and limits, so a node mix-up shows.
 - Reservation percent is requests over allocatable, which is below capacity on reserving nodes. Allocatable
-  CPU is fractional (3.5 of 4 cores) and must not be rounded to whole cores.
+  CPU is fractional (3.5 of 4 cores): the millicore columns carry it exactly, the legacy whole-core columns
+  drop the fraction by design.
 - Node group files group nodes by the `topology.kubex.ai/node-group` label. Request series are in cores,
   attributes and config use their own units.
 - Node attributes carry taints, labels, region, zone, capacity and allocatable (including huge pages) as

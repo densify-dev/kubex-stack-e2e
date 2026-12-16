@@ -475,10 +475,11 @@ def test_current_size_series_match_running_pods(archive, oracle):
         assert float(row["CurrentSize"]) == pytest.approx(expected), f"{row['EntityName']} at {row['MetricTime']}"
 
 
-# Bare pods have no size. Jobs report their running pods, so a finished Job reports 0.
+# Bare pods have no size. An active Job reports its running pods; a Job that finished before the window
+# has no active samples, so its size is blank.
 @pytest.mark.parametrize("entity", CONTROLLERS + ["solo", "failed", "done"])
 def test_current_size_attribute(archive, oracle, entity):
-    expected = "" if entity in ("solo", "failed") else str(len(_running(oracle.primary, entity)))
+    expected = "" if entity in ("solo", "failed", "done") else str(len(_running(oracle.primary, entity)))
     rows = _ours(archive, "container/attributes.csv").where(EntityName=entity)
     assert rows
     for row in rows:

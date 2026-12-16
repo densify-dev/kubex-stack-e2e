@@ -135,7 +135,7 @@ stems are MiB (bytes / 2^20). GC overhead is the summed rate of `jvm_gc_collecti
 | `test_attribute_identity_columns` | `ContainerType` (`NativeSidecarInit` for `web/proxy`), `Virtual*`, `CreatedByKind/Name` | snapshot | Owner resolution or sidecar detection is wrong |
 | `test_request_and_limit_attributes` | CPU in whole mcores, memory in floored MiB. Empty for terminal pods. | snapshot | Wrong unit, rounding or source |
 | `test_power_state` | `Running`, or `Terminated` for `done` and `failed` | snapshot | Wrong state for terminated pods |
-| `test_current_size_attribute` | Running pods per owner. Empty for bare pods, 0 for a finished Job. | snapshot | Wrong owner size |
+| `test_current_size_attribute` | Running pods per owner. Empty for bare pods and for a Job that finished before the window. | snapshot | Wrong owner size |
 | `test_container_restarts` | Sum of `restartCount` (`solo` is 1) | snapshot | Restart counter is wrong |
 | `test_qos_class` | Pod `status.qosClass` | snapshot | Wrong QoS |
 | `test_create_time` | Owner `creationTimestamp` | snapshot | Wrong creation time |

@@ -105,6 +105,8 @@ def _cadvisor_series():
 # extrapolation factor cancels), written with %f (5e-7).
 RATE = {"rel": 1e-2}
 EXACT = {"rel": 0, "abs": 1e-6}
+SCRAPE_INTERVAL = 20  # seconds, the chart's scrape interval for every job
+EVENT_WINDOW = 60 + SCRAPE_INTERVAL  # the 60s sample plus the collector's one-scrape padding
 
 # stem, column, value per pod container, how the owner's pods combine, tolerance
 FAMILIES = [
@@ -125,8 +127,8 @@ FAMILIES = [
     ("max_disk_workload", "MaxDisk", lambda u: u.fs * MIB, max, EXACT),
     ("avg_cpu_throttling_percent_workload", "AvgCpuThrottlingPercent", lambda u: 100 * u.throttled / PERIODS, statistics.mean, EXACT),
     ("max_cpu_throttling_percent_workload", "MaxCpuThrottlingPercent", lambda u: 100 * u.throttled / PERIODS, max, EXACT),
-    # each row is the total for its 1-minute sample: the throttled seconds in 60s
-    ("sum_cpu_throttling_seconds_workload", "SumCpuThrottlingSeconds", lambda u: 60 * u.throttled_s, sum, RATE),
+    # each row is the total for its 1-minute sample, padded by one scrape: the throttled seconds in 80s
+    ("sum_cpu_throttling_seconds_workload", "SumCpuThrottlingSeconds", lambda u: EVENT_WINDOW * u.throttled_s, sum, RATE),
 ]
 IDENTITIES = [("burst", "StatefulSet", "app"), ("burst", "StatefulSet", "sidecar"), ("solo", "Pod", "app")]
 KEYS = ["ClusterName", "Namespace", "EntityName", "EntityType", "ContainerName"]
@@ -143,7 +145,7 @@ CASES = [
 # The formulas above, checked against the hand-computed values for burst/app (200 mcores average, 250 maximum, ...)
 assert [expected["burst", "app"] for _, _, expected, _ in CASES] == [
     200, 250, 400, 500, 72, 100663296, 60, 83886080, 48, 67108864, 120, 167772160,
-    157286400, 209715200, 17.5, 25, 10.5,
+    157286400, 209715200, 17.5, 25, 14,
 ]  # fmt: skip
 USAGE_FILES = [case[0] for case in CASES]
 

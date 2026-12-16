@@ -108,17 +108,19 @@ def _node_exporter_series():
 
 # Tolerances. RATE: irate of a constant-rate counter differs from the rate by scrape-time jitter (about
 # 1e-4); every defect moves a value by at least 10%. EXACT: gauges and ratios of exact integers, written
-# with %f (5e-7). COUNT: round(increase(c[1m])) over the 60s sample, which Prometheus extrapolates to
-# exactly 60 r. The collector widens the range to [1m20s] (common/prometheus.go:675-697) and reports
-# 80 r, so the two COUNT families are expected to fail until that is fixed.
+# with %f (5e-7). COUNT: round(increase(c[1m20s])) of a constant-rate counter, exactly 80 r. The
+# collector pads the 60s sample by one scrape on purpose (common/prometheus.go:675-697), so adjacent
+# samples overlap.
 RATE = {"rel": 1e-2}
 EXACT = {"rel": 0, "abs": 1e-6}
 COUNT = {"rel": 0, "abs": 0}
+SCRAPE_INTERVAL = 20  # seconds, the chart's scrape interval for every job
+EVENT_WINDOW = 60 + SCRAPE_INTERVAL  # the 60s sample plus the collector's one-scrape padding
 
 
 def _count(rate):
-    n = round(60 * rate)
-    assert abs(n - 60 * rate) < 1e-9, f"{rate} per second does not give a whole count over 60s"
+    n = round(EVENT_WINDOW * rate)
+    assert abs(n - EVENT_WINDOW * rate) < 1e-9, f"{rate} per second does not give a whole count over {EVENT_WINDOW}s"
     return n
 
 

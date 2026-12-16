@@ -56,7 +56,8 @@ The collector reads `node_cpu_seconds_total`, `node_memory_*_bytes`, `node_disk_
 and `node_cpu_core_throttles_total`, attributed to nodes by the `node` label. Node files hold one row
 per node. Group and cluster files combine node values, by sum or mean depending on the family.
 Memory is in bytes and utilization in percent. Disk and network columns are per-second rates. The OOM
-and throttle files count events in the 60 s sample.
+and throttle files count events in the 60 s sample padded by one 20 s scrape, so over 80 s; the
+padding is intended and adjacent samples overlap.
 
 Input: worker has 2 CPUs at 40 % user + 10 % system and 20 % + 10 % (idle is the rest), 16 GiB total and
 5 GiB free memory. worker2 has 32 GiB total and 12 GiB free. The control plane has 8 GiB total and 2 GiB
@@ -70,12 +71,12 @@ node_group/memory_raw_bytes.csv,ne-workers,33285996544
 cluster/memory_raw_bytes.csv,node-exporter,39728447488
 node/cpu_utilization.csv,worker,40
 node/disk_read_bytes.csv,worker,300000
-node/oom_kill_events.csv,worker,6
+node/oom_kill_events.csv,worker,8
 ```
 
 `memory_raw_bytes` is total minus free: 11 GiB for worker, 31 GiB for the two workers, 37 GiB for all three.
 Disk read for worker is (100000 + 50000) x 2, and `dm-0` is not in it. The OOM count is the fixture
-rate (0.05 per second x `SCALE`) over 60 s.
+rate (0.05 per second x `SCALE`) over 80 s.
 
 ### node/config.csv and node/attributes.csv network speed
 

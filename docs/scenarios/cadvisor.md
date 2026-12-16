@@ -90,7 +90,7 @@ with its column.
 | Test | Asserts | Truth | A failure means |
 | --- | --- | --- | --- |
 | `test_usage_follows_the_collector_grid` | Each usage file holds exactly the identities `burst/app`, `burst/sidecar` and `solo/app`, each on every grid step | fixture, grid | A system container, a pod cgroup or a missing container is reported, or steps are missing |
-| `test_usage_matches_the_fixture` | Every row's value matches the expected figure for its owner and container (CPU in mcores, memory averages in MiB, memory maxima and disk in bytes, throttling as a percent of periods, throttled time in seconds per sample) | fixture | Wrong value, unit or owner combination, or the custom families are not read from the custom series |
+| `test_usage_matches_the_fixture` | Every row's value matches the expected figure for its owner and container (CPU in mcores, memory averages in MiB, memory maxima and disk in bytes, throttling as a percent of periods, throttled time in seconds per sample, over the 60 s sample plus one 20 s scrape) | fixture | Wrong value, unit or owner combination, or the custom families are not read from the custom series |
 
 Tolerances are the constants `RATE` and `EXACT` in the module. Counter-derived CPU and throttled
 seconds differ from the fixture rate by scrape jitter, so `RATE` allows 1 %. Gauges and ratios of

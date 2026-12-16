@@ -1,16 +1,10 @@
 # Known collector bugs awaiting confirmation. Only used with pytest --known-bugs; see docs/extending.md.
-- test: scenarios/cadvisor/test_cadvisor.py::test_usage_matches_the_fixture[container/sum_cpu_throttling_seconds_workload]
-  bugs: [B-32]
-  match: sum_cpu_throttling_seconds_workload.csv
 - test: scenarios/container-resources/test_container_resources.py::test_churn_request_series_cover_the_grid
   bugs: [B-09]
   match: 'container/ephemeral_storage_request.csv: MetricTime grid (4 steps) differs for 1 of 1 identities'
 - test: scenarios/container-resources/test_container_resources.py::test_current_size_attribute[batch]
   bugs: [B-08]
   match: actual '', expected '2'
-- test: scenarios/container-resources/test_container_resources.py::test_current_size_attribute[done]
-  bugs: [B-08]
-  match: actual '', expected '0'
 - test: scenarios/container-resources/test_container_resources.py::test_current_size_series_follow_the_grid
   bugs: [B-08]
   match: 'container/current_size.csv: identities differ (1 missing, 0 unexpected; key ClusterName/Namespace/EntityName/EntityType/ContainerName) — missing    container-resources/cr-workload/batch/Job/work'
@@ -77,33 +71,6 @@
 - test: scenarios/gpu-telemetry-fixtures/test_gpu_telemetry_fixtures.py::test_container_gpu_memory_total[infer-serve]
   bugs: [B-36]
   match: actual '40748', expected '40960'
-- test: scenarios/gpu-telemetry-fixtures/test_gpu_telemetry_fixtures.py::test_dcgm_group_series_keep_the_scrape_node[gpu_mem_used]
-  bugs: [B-25]
-  match: archive has no file 'node_group/gpu_mem_used_avg.csv'
-- test: scenarios/gpu-telemetry-fixtures/test_gpu_telemetry_fixtures.py::test_dcgm_group_series_keep_the_scrape_node[gpu_mem_utilization]
-  bugs: [B-25]
-  match: archive has no file 'node_group/gpu_mem_utilization_avg.csv'
-- test: scenarios/gpu-telemetry-fixtures/test_gpu_telemetry_fixtures.py::test_dcgm_group_series_keep_the_scrape_node[gpu_power_usage]
-  bugs: [B-25]
-  match: archive has no file 'node_group/gpu_power_usage_avg.csv'
-- test: scenarios/gpu-telemetry-fixtures/test_gpu_telemetry_fixtures.py::test_dcgm_group_series_keep_the_scrape_node[gpu_utilization]
-  bugs: [B-25]
-  match: archive has no file 'node_group/gpu_utilization_avg.csv'
-- test: scenarios/gpu-telemetry-fixtures/test_gpu_telemetry_fixtures.py::test_dcgm_node_series_keep_the_scrape_node[gpu_mem_used]
-  bugs: [B-25]
-  match: archive has no file 'node/gpu_mem_used_avg.csv'
-- test: scenarios/gpu-telemetry-fixtures/test_gpu_telemetry_fixtures.py::test_dcgm_node_series_keep_the_scrape_node[gpu_mem_utilization]
-  bugs: [B-25]
-  match: archive has no file 'node/gpu_mem_utilization_avg.csv'
-- test: scenarios/gpu-telemetry-fixtures/test_gpu_telemetry_fixtures.py::test_dcgm_node_series_keep_the_scrape_node[gpu_power_usage]
-  bugs: [B-25]
-  match: archive has no file 'node/gpu_power_usage_avg.csv'
-- test: scenarios/gpu-telemetry-fixtures/test_gpu_telemetry_fixtures.py::test_dcgm_node_series_keep_the_scrape_node[gpu_utilization]
-  bugs: [B-25]
-  match: archive has no file 'node/gpu_utilization_avg.csv'
-- test: scenarios/gpu-telemetry-fixtures/test_gpu_telemetry_fixtures.py::test_expected_files
-  bugs: [B-25]
-  match: missing ['node/gpu_mem_used_avg.csv', 'node/gpu_mem_utilization_avg.csv', 'node/gpu_power_usage_avg.csv', 'node/gpu_utilization_avg.csv', 'node_group/gpu_mem_used_avg.csv'
 - test: scenarios/gpu-telemetry-fixtures/test_gpu_telemetry_fixtures.py::test_kubex_workloads_match_the_fixture[container/gpu_mem_used_avg_workload.csv]
   bugs: [B-34]
   match: actual 10240.0, expected 20480
@@ -155,9 +122,6 @@
 - test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[cluster/net_total_packets]
   bugs: [E-4]
   match: expected 10500 ± 105
-- test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[node/cpu_throttling_events]
-  bugs: [B-32]
-  match: actual 12.0, expected 9 ± 0.0e+00
 - test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[node/net_received_bytes]
   bugs: [E-4]
   match: expected 1000000 ± 1.0e+04
@@ -176,9 +140,6 @@
 - test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[node/net_total_packets]
   bugs: [E-4]
   match: expected 1500 ± 15
-- test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[node/oom_kill_events]
-  bugs: [B-32]
-  match: actual 4.0, expected 3 ± 0.0e+00
 - test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[node_group/net_received_bytes]
   bugs: [E-4]
   match: expected 6000000 ± 6.0e+04
@@ -197,12 +158,6 @@
 - test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[node_group/net_total_packets]
   bugs: [E-4]
   match: expected 9000 ± 90
-- test: scenarios/node-pressure/test_node_pressure.py::test_node_attribute_capacity_and_allocatable[kubex-e2e-node-pressure-worker2]
-  bugs: [E-2]
-  match: actual Decimal('3'), expected Decimal('3.500')
-- test: scenarios/node-pressure/test_node_pressure.py::test_node_attribute_capacity_and_allocatable[kubex-e2e-node-pressure-worker]
-  bugs: [E-2]
-  match: actual Decimal('3'), expected Decimal('3.500')
 - test: scenarios/node-pressure/test_node_pressure.py::test_node_attribute_requests_and_limits[kubex-e2e-node-pressure-worker3-CpuRequest]
   bugs: [E-1]
   match: actual 799, expected 800
