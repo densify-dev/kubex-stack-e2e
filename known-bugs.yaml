@@ -1,2 +1,55 @@
 # Known collector bugs awaiting confirmation. Only used with pytest --known-bugs; see docs/extending.md.
-[]
+- test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[cluster/net_received_bytes]
+  bugs: [E-4]
+  match: 'expected 8400000 ±'
+- test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[cluster/net_received_packets]
+  bugs: [E-4]
+  match: 'expected 8400 ±'
+- test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[cluster/net_sent_bytes]
+  bugs: [E-4]
+  match: 'expected 4200000 ±'
+- test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[cluster/net_sent_packets]
+  bugs: [E-4]
+  match: 'expected 4200 ±'
+- test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[cluster/net_total_bytes]
+  bugs: [E-4]
+  match: 'expected 12600000 ±'
+- test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[cluster/net_total_packets]
+  bugs: [E-4]
+  match: 'expected 12600 ±'
+- test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[node/net_received_bytes]
+  bugs: [E-4]
+  match: 'expected 1200000 ±'
+- test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[node/net_received_packets]
+  bugs: [E-4]
+  match: 'expected 1200 ±'
+- test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[node/net_sent_bytes]
+  bugs: [E-4]
+  match: 'expected 600000 ±'
+- test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[node/net_sent_packets]
+  bugs: [E-4]
+  match: 'expected 600 ±'
+- test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[node/net_total_bytes]
+  bugs: [E-4]
+  match: 'expected 1800000 ±'
+- test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[node/net_total_packets]
+  bugs: [E-4]
+  match: 'expected 1800 ±'
+- test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[node_group/net_received_bytes]
+  bugs: [E-4]
+  match: 'expected 7200000 ±'
+- test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[node_group/net_received_packets]
+  bugs: [E-4]
+  match: 'expected 7200 ±'
+- test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[node_group/net_sent_bytes]
+  bugs: [E-4]
+  match: 'expected 3600000 ±'
+- test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[node_group/net_sent_packets]
+  bugs: [E-4]
+  match: 'expected 3600 ±'
+- test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[node_group/net_total_bytes]
+  bugs: [E-4]
+  match: 'expected 10800000 ±'
+- test: scenarios/node-exporter/test_node_exporter.py::test_values_match_the_fixture[node_group/net_total_packets]
+  bugs: [E-4]
+  match: 'expected 10800 ±'
