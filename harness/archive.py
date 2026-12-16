@@ -266,8 +266,7 @@ def expected_timestamps(audit_time: str, collection: Collection) -> list[str]:
     ``AuditTime`` is "now" truncated to the minute (internal/common/common.go:21-35). Each time series
     is one Prometheus range query over ``[AuditTime - Interval, AuditTime]`` with ``step = sample_rate``
     minutes (internal/common/prometheus.go:254-273), so the grid is exactly ``start + k*step`` in
-    RFC3339 UTC (output.go:63-79). ``history`` only repeats the query for workload files
-    (workload.go:252), which are not modelled. A step is absent when the series has no sample in
+    RFC3339 UTC (output.go:63-79). ``history`` is ignored since collector v4.10.0. A step is absent when the series has no sample in
     Prometheus' 5-minute lookback at that step; scenarios guarantee warm-up.
     """
 

@@ -400,8 +400,12 @@ def _expected_node_attributes(oracle, node):
         "AllocatableGpu": allocatable,
         # W2 has no gpu.count label: its allocatable is the fallback (node/collection.go:85)
         "GpuTotal": labels.get("nvidia.com/gpu.count", allocatable),
-        # W1: the label wins over DCGM's FB sum (node/collection.go:155-158). W2: no label, so DCGM's sum over its GPU
-        "GpuMemoryTotal": labels.get("nvidia.com/gpu.memory", str(sum(g.card[1] for g in gpus)) if gpus else ""),
+        # Usable memory of the whole node: the per-GPU label times the GPU count, or DCGM's sum when unlabelled (W2)
+        "GpuMemoryTotal": (
+            str(int(labels["nvidia.com/gpu.memory"]) * int(labels["nvidia.com/gpu.count"]))
+            if "nvidia.com/gpu.memory" in labels
+            else str(sum(g.card[1] for g in gpus)) if gpus else ""
+        ),
         # W2: no gpu.replicas label, so the allocatable fallback again (node/collection.go:86)
         "GpuReplicas": labels.get("nvidia.com/gpu.replicas", allocatable),
         # the GFD and GKE labels carry the vendor (node/gpu.go:82,92); DCGM plays no part

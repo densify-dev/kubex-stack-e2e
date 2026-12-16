@@ -84,13 +84,15 @@ Input: one GPU on worker at 90 %, 30000 MiB used of 40326, 250 W.
 ```csv
 file,NodeName / NodeGroupName,value
 node/gpu_utilization_avg.csv,worker,90
+node/gpu_utilization_gpus_avg.csv,worker,0.9
 node/gpu_mem_utilization_avg.csv,worker,74.4
 node/gpu_mem_used_avg.csv,worker,30000
 node/gpu_power_usage_avg.csv,worker,250
 node_group/gpu_mem_used_avg.csv,gtf-workers,30000
 ```
 
-The group has one member, so each value equals the node's.
+GPUs busy (`gpu_utilization_gpus`) is 0.9: one physical GPU at 90 %, although the node advertises no
+`nvidia.com/gpu` allocatable. The group has one member, so each value equals the node's.
 
 ## Truth sources
 
@@ -119,8 +121,8 @@ series for containers.
 
 | Test | Asserts | Truth | A failure means |
 | --- | --- | --- | --- |
-| `test_dcgm_node_series_keep_the_scrape_node` | `gpu_utilization`, `gpu_mem_utilization`, `gpu_mem_used` and `gpu_power_usage` `*_avg.csv` for the worker equal the one GPU's values | fixture, grid | Series without `Hostname` are dropped or assigned to no node |
-| `test_dcgm_group_series_keep_the_scrape_node` | The same four group files for `gtf-workers` equal the worker's values | fixture, grid | The node's DCGM data does not reach its group |
+| `test_dcgm_node_series_keep_the_scrape_node` | `gpu_utilization`, `gpu_utilization_gpus`, `gpu_mem_utilization`, `gpu_mem_used` and `gpu_power_usage` `*_avg.csv` for the worker equal the one GPU's values | fixture, grid | Series without `Hostname` are dropped or assigned to no node |
+| `test_dcgm_group_series_keep_the_scrape_node` | The same five group files for `gtf-workers` equal the worker's values | fixture, grid | The node's DCGM data does not reach its group |
 
 ## Not covered
 

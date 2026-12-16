@@ -119,7 +119,7 @@ SCENARIO = ScenarioSpec(
         ],
     ),
     forwarder=ForwarderSpec(
-        # history=2 reads [AuditTime-2m, AuditTime-1m]; the HPA series must exist from well before that
+        # history=2 is set to prove the collector ignores it and reads one interval
         window_seconds=240,
         collection=Collection(interval="minutes", interval_size=1, history=2, sample_rate=1),
     ),
@@ -179,13 +179,11 @@ def test_hpa_series_identities(archive, oracle, path, stem, hpas):
     assert seen == {_identity(name) for name in _expected(oracle, stem, hpas)}, path
 
 
-def test_hpa_series_cover_every_history_interval(archive, oracle):
-    """history=2 runs one range query per interval, each inclusive at both ends: [AT-2m, AT-1m] and
-    [AT-1m, AT]. Every identity therefore has one sample at AT-2m, two at AT-1m (the shared boundary)
-    and one at AT (internal/common/prometheus.go:254-273, container/collection.go:831-886)."""
+def test_hpa_series_ignore_history(archive, oracle):
+    """The collector ignores history=2 and runs one range query over [AT-1m, AT], so every identity has
+    exactly one sample at each step of that interval."""
 
-    first, middle, last = expected_timestamps(_audit_time(archive), Collection(interval="minutes", interval_size=2, sample_rate=1))
-    expected = Counter({first: 1, middle: 2, last: 1})
+    expected = Counter(expected_timestamps(_audit_time(archive), Collection(interval="minutes", interval_size=1, sample_rate=1)))
     failures = []
     for path, stem, hpas in SERIES_FILES:
         times = {}

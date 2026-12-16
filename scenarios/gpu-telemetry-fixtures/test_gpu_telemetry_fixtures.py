@@ -205,15 +205,17 @@ GPU_FILES = (
     "container/gpu_request.csv",
     *(f"container/{stem}_{agg}_workload.csv" for stem in ("gpu_utilization", "gpu_utilization_gpus", "gpu_mem_utilization", "gpu_mem_used") for agg in ("avg", "max")),
     "node/gpu_utilization_avg.csv",
+    "node/gpu_utilization_gpus_avg.csv",
     "node/gpu_mem_utilization_avg.csv",
     "node/gpu_mem_used_avg.csv",
     "node/gpu_power_usage_avg.csv",
     "node_group/gpu_utilization_avg.csv",
+    "node_group/gpu_utilization_gpus_avg.csv",
     "node_group/gpu_mem_utilization_avg.csv",
     "node_group/gpu_mem_used_avg.csv",
     "node_group/gpu_power_usage_avg.csv",
 )
-assert len(GPU_FILES) == 18
+assert len(GPU_FILES) == 20
 
 SCENARIO = ScenarioSpec(
     name=NAME,
@@ -374,6 +376,8 @@ def test_kubex_workloads_match_the_fixture(archive, path):
 
 DCGM_NODE = {  # one GPU on W1, so its node average and sum are its own values (node/node.go:218-228)
     "gpu_utilization": DCGM["util"],
+    # GPUs busy: utilization times the one physical GPU. The node advertises no nvidia.com/gpu allocatable.
+    "gpu_utilization_gpus": DCGM["util"] / 100,
     "gpu_mem_utilization": 100 * DCGM["used"] / DCGM_FB_TOTAL,
     "gpu_mem_used": DCGM["used"],
     "gpu_power_usage": DCGM["power"],

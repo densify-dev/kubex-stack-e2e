@@ -71,13 +71,13 @@ worker3 is one A100 time-sliced four ways. Rows, with `...` for the other column
 
 ```csv
 NodeName,AllocatableGpu,GpuTotal,GpuMemoryTotal,GpuReplicas,GpuModel,GpuSharingStrategy,GpuMpsCapable
-worker,4,4,40960,1,NVIDIA A100-SXM4-40GB,none,true
+worker,4,4,163840,1,NVIDIA A100-SXM4-40GB,none,true
 worker2,1,1,15360,1,Tesla T4,,false
 worker3,4,1,40960,4,NVIDIA A100-SXM4-40GB,time-slicing,false
 ```
 
 Worker3 advertises 4 allocatable slices but holds 1 GPU, so `GpuTotal` is the label (1).
-`GpuMemoryTotal` is MiB.
+`GpuMemoryTotal` is the usable MiB of the whole node: 4 x 40960 on worker.
 
 ### node/, node_group/, cluster/ GPU requests and DCGM series
 
@@ -137,7 +137,7 @@ container.
 
 | Test | Asserts | Truth | A failure means |
 | --- | --- | --- | --- |
-| `test_node_gpu_attributes` | Per node: `GpuLimit`, `GpuRequest`, `CapacityGpu`, `AllocatableGpu`, `GpuTotal`, `GpuMemoryTotal`, `GpuReplicas`, `GpuVendor`, `GpuModel`, `GpuSharingStrategy` and the MPS, vGPU and MIG columns. Labels win over DCGM for count and memory. Missing labels fall back to allocatable or the DCGM sum. DCGM's model name wins over the label product. | snapshot, oracle, fixture | A label is ignored, a fallback is wrong, or a node without GPUs gets GPU values |
+| `test_node_gpu_attributes` | Per node: `GpuLimit`, `GpuRequest`, `CapacityGpu`, `AllocatableGpu`, `GpuTotal`, `GpuMemoryTotal`, `GpuReplicas`, `GpuVendor`, `GpuModel`, `GpuSharingStrategy` and the MPS, vGPU and MIG columns. Labels win over DCGM for count and memory; memory is the per-GPU label times the GPU count. Missing labels fall back to allocatable or the DCGM sum. DCGM's model name wins over the label product. | snapshot, oracle, fixture | A label is ignored, a fallback is wrong, or a node without GPUs gets GPU values |
 | `test_node_gpu_labels` | `GpuLabels` equals the node's GPU labels, and none of them stay in `NodeLabels` | snapshot | GPU labels are not split out of the node labels |
 | `test_node_gpu_request_and_limit_series` | Worker 1's `gpu_request` and `gpu_limit` series equal the oracle totals, and no other node has a row | oracle | Wrong GPU total or a node without GPU requests reported |
 | `test_node_dcgm_series` | Five `*_avg.csv` files for the three workers (none for the control plane). Utilization and memory utilization are means over the node's GPUs, memory used and power sums, GPUs-busy counts physical GPUs. | fixture | DCGM series joined to the wrong node, or time-sliced slices counted as GPUs |
@@ -164,9 +164,9 @@ container.
 - No NVIDIA hardware or device plugin runs. The harness patches node capacity and a fixture serves DCGM,
   so real driver and device-plugin behaviour is not checked.
 - The fixture serves no reserved framebuffer memory (`DCGM_FI_DEV_FB_RESERVED`, reported by newer DCGM),
-  so GPU memory totals that would include it are not checked.
-- The one node without the `nvidia.com/gpu.memory` label (`worker2`) holds one GPU, so a memory total
-  per GPU and a memory total per node look the same. A multi-GPU node without the label is not set up.
+  so the intended exclusion of reserved memory from memory totals is not checked.
+- The one node without the `nvidia.com/gpu.memory` label (`worker2`) holds one GPU, so the DCGM fallback's
+  sum over a node's GPUs is not checked with more than one GPU. MIG slices are not set up either.
 
 ## Extend
 
