@@ -194,9 +194,10 @@ def test_hpa_series_values(archive, oracle, path, stem, hpas):
 
 
 def _target_metrics(name):
-    """HpaTargetMetrics entries, "<metric>|<type>|<value %.3f>"."""
+    """HpaTargetMetrics entries, "<metric>|<type>|<value %.3f>". The collector's order follows its query loop and
+    is not defined, so lists compare as multisets: a repeated entry still fails."""
 
-    return {f"{metric}|{kind}|{value:.3f}" for (metric, kind), value in HPAS[name][3].items()}
+    return Counter(f"{metric}|{kind}|{value:.3f}" for (metric, kind), value in HPAS[name][3].items())
 
 
 def test_hpa_attributes_on_target_containers(archive):
@@ -206,10 +207,10 @@ def test_hpa_attributes_on_target_containers(archive):
         row = attributes.one(Namespace=NAMESPACE, EntityName=target, ContainerName="app")
         assert row["HpaName"] == name
         assert prometheus_labels(labels).items() <= label_map(row["HpaLabels"]).items(), name
-        assert set(row["HpaTargetMetricName"].split("###")) == {metric for metric, _ in HPAS[name][3]}, name
+        assert Counter(row["HpaTargetMetricName"].split("###")) == Counter(metric for metric, _ in HPAS[name][3]), name
         if len(HPAS[name][3]) > 1:  # two target metrics reset the single-metric type and value (container/collection.go:565-569)
             assert (row["HpaTargetMetricType"], row["HpaTargetMetricValue"]) == ("", ""), name
-        assert set(row["HpaTargetMetrics"].split("###")) == _target_metrics(name), name
+        assert Counter(row["HpaTargetMetrics"].split("###")) == _target_metrics(name), name
     targets = {(NAMESPACE, HPAS[name][0]) for name in CLASSIFIED}
     columns = ["HpaName", "HpaLabels", "HpaTargetMetricName", "HpaTargetMetricType", "HpaTargetMetricValue", "HpaTargetMetrics"]
     others = [row for row in attributes if (row["Namespace"], row["EntityName"]) not in targets]
@@ -246,6 +247,6 @@ def test_orphan_attributes_describe_their_targets(archive):
         row = attributes.one(HpaName=name)
         assert (row["EntityName"], row["EntityType"], row["ContainerName"]) == ("", "", ""), name
         assert prometheus_labels(HPAS[name][4]).items() <= label_map(row["HpaLabels"]).items(), name
-        assert set(row["HpaTargetMetricName"].split("###")) == {"cpu", "memory"}, name
+        assert Counter(row["HpaTargetMetricName"].split("###")) == Counter(["cpu", "memory"]), name
         assert (row["HpaTargetMetricType"], row["HpaTargetMetricValue"]) == ("", ""), name
-        assert set(row["HpaTargetMetrics"].split("###")) == _target_metrics(name), name
+        assert Counter(row["HpaTargetMetrics"].split("###")) == _target_metrics(name), name

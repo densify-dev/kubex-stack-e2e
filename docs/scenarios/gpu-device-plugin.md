@@ -11,7 +11,8 @@ Code: [`test_gpu_device_plugin.py`](../../scenarios/gpu-device-plugin/test_gpu_d
   through kube-state-metrics. No device plugin runs. The harness patches node capacity and the kubelet
   mirrors it into allocatable, which is all the collector reads.
 - GPU labels set the node attributes: product, count, memory, replicas, sharing strategy, MIG, MPS and
-  vGPU flags. Three nodes cover the GFD label set, a GKE accelerator label only, and a time-sliced GPU.
+  vGPU flags. Three nodes cover the GFD label set, a GKE accelerator label only (two GPUs, no replicas
+  label, so replicas are per GPU, not the node's slot count), and a time-sliced GPU.
   DCGM's model name overrides the label product.
 - DCGM series give node, group and container utilization, memory and power. The collector's per-container
   rule differs from the per-node rule, and a time-sliced node counts physical GPUs, not slices.
@@ -23,12 +24,12 @@ Code: [`test_gpu_device_plugin.py`](../../scenarios/gpu-device-plugin/test_gpu_d
 
 | Item | Value |
 | --- | --- |
-| Cluster | 1 control plane (`stack-e2e-system=system`, runs the stack) + 3 workers, all in node group `gdp-workers` (`topology.kubex.ai/node-group`). Worker 1: GFD labels of a 4-GPU A100 node (`W1_GPU_LABELS`), `nvidia.com/gpu=4`. Worker 2: GKE label `cloud.google.com/gke-accelerator`, `nvidia.com/gpu=1`. Worker 3: one A100 time-sliced four ways (`W3_GPU_LABELS`), `nvidia.com/gpu=4`. |
+| Cluster | 1 control plane (`stack-e2e-system=system`, runs the stack) + 3 workers, all in node group `gdp-workers` (`topology.kubex.ai/node-group`). Worker 1: GFD labels of a 4-GPU A100 node (`W1_GPU_LABELS`), `nvidia.com/gpu=4`. Worker 2: GKE label `cloud.google.com/gke-accelerator`, `nvidia.com/gpu=2`. Worker 3: one A100 time-sliced four ways (`W3_GPU_LABELS`), `nvidia.com/gpu=4`. |
 | Workloads | `gdp-workload`, both pinned to worker 1: StatefulSet `trainer` (1 replica, container `train`, 2 GPUs) and `infer` (2 replicas, container `serve`, 1 GPU each). |
-| Fixtures | `dcgm-exporter`: six GPUs from `GPUS` (four on worker 1, one each on workers 2 and 3). Worker 1's GPUs bind to `trainer-0/train` (0, 1), `infer-0/serve` (2) and `infer-1/serve` (3) with different utilization, memory and power. The service name puts it under the chart's DCGM scrape rule. |
+| Fixtures | `dcgm-exporter`: seven GPUs from `GPUS` (four on worker 1, two on worker 2, one on worker 3). Worker 1's GPUs bind to `trainer-0/train` (0, 1), `infer-0/serve` (2) and `infer-1/serve` (3) with different utilization, memory and power. The service name puts it under the chart's DCGM scrape rule. |
 | Collector settings | `Collection(interval="minutes", interval_size=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter, GPU process exporter, Beyla, node labeler and the ephemeral-storage exporter are disabled. |
 | Window | 180 s (gauges only, so `avg_over_time` needs samples from two minutes back) |
-| Readiness gates | `gpu-allocatable` (3), `pods-running` (3), `owners` (3), `dcgm-gpus` (6) |
+| Readiness gates | `gpu-allocatable` (3), `pods-running` (3), `owners` (3), `dcgm-gpus` (7) |
 | Snapshots | nodes and pods only |
 
 ```mermaid
@@ -40,7 +41,7 @@ flowchart LR
     A["trainer-0: train (2 GPUs)"]
     B["infer-0, infer-1: serve (1 GPU each)"]
   end
-  subgraph W2["worker2: GKE T4 label, gpu=1"]
+  subgraph W2["worker2: GKE T4 label, gpu=2"]
     C["no workload"]
   end
   subgraph W3["worker3: A100 time-sliced x4, gpu=4"]
@@ -62,21 +63,22 @@ hand-computed numbers.
 
 The collector reads `kube_node_status_capacity` and `_allocatable` for `nvidia_com_gpu`, and the GPU
 labels from `kube_node_labels` (`label_nvidia_com_gpu_*`, or the GKE accelerator label). Labels set count,
-memory, replicas, sharing strategy and the MIG, MPS and vGPU flags. A missing label falls back to
-allocatable (count, replicas) or to the DCGM memory sum. DCGM's `modelName` wins over the label product.
+memory, replicas, sharing strategy and the MIG, MPS and vGPU flags. Without labels, the GPU count is the
+DCGM GPU count or the capacity, replicas are capacity slots per GPU, and memory is the DCGM sum. DCGM's `modelName` wins over the label product.
 `GpuLabels` holds the GPU labels, which are removed from `NodeLabels`.
 
-Input: worker has the A100 GFD labels and 4 GPUs, worker2 has only the GKE T4 label and 1 GPU,
+Input: worker has the A100 GFD labels and 4 GPUs, worker2 has only the GKE T4 label and 2 GPUs,
 worker3 is one A100 time-sliced four ways. Rows, with `...` for the other columns:
 
 ```csv
 NodeName,AllocatableGpu,GpuTotal,GpuMemoryTotal,GpuReplicas,GpuModel,GpuSharingStrategy,GpuMpsCapable
 worker,4,4,163840,1,NVIDIA A100-SXM4-40GB,none,true
-worker2,1,1,15360,1,Tesla T4,,false
+worker2,2,2,30720,1,Tesla T4,,false
 worker3,4,1,40960,4,NVIDIA A100-SXM4-40GB,time-slicing,false
 ```
 
-Worker3 advertises 4 allocatable slices but holds 1 GPU, so `GpuTotal` is the label (1).
+Worker3 advertises 4 allocatable slices but holds 1 GPU, so `GpuTotal` is the label (1). Worker2's
+`GpuReplicas` is 2 slots over 2 GPUs, so 1, not its allocatable 2.
 `GpuMemoryTotal` is the usable MiB of the whole node: 4 x 40960 on worker.
 
 ### node/, node_group/, cluster/ GPU requests and DCGM series
@@ -95,11 +97,11 @@ node/gpu_utilization_avg.csv,worker,40
 node/gpu_utilization_gpus_avg.csv,worker,1.6
 node/gpu_mem_used_avg.csv,worker,39000
 node_group/gpu_requests.csv,gdp-workers,4
-cluster/gpu_reservation_percent.csv,gpu-device-plugin,44.44
+cluster/gpu_reservation_percent.csv,gpu-device-plugin,40
 ```
 
-GPUs-busy is utilization times physical GPUs (0.4 x 4). Cluster reservation is 4 requested over 9
-allocatable (4 + 1 + 4 slices).
+GPUs-busy is utilization times physical GPUs (0.4 x 4). Cluster reservation is 4 requested over 10
+allocatable (4 + 2 + 4 slices).
 
 ### container/ GPU columns
 
@@ -137,7 +139,7 @@ container.
 
 | Test | Asserts | Truth | A failure means |
 | --- | --- | --- | --- |
-| `test_node_gpu_attributes` | Per node: `GpuLimit`, `GpuRequest`, `CapacityGpu`, `AllocatableGpu`, `GpuTotal`, `GpuMemoryTotal`, `GpuReplicas`, `GpuVendor`, `GpuModel`, `GpuSharingStrategy` and the MPS, vGPU and MIG columns. Labels win over DCGM for count and memory; memory is the per-GPU label times the GPU count. Missing labels fall back to allocatable or the DCGM sum. DCGM's model name wins over the label product. | snapshot, oracle, fixture | A label is ignored, a fallback is wrong, or a node without GPUs gets GPU values |
+| `test_node_gpu_attributes` | Per node: `GpuLimit`, `GpuRequest`, `CapacityGpu`, `AllocatableGpu`, `GpuTotal`, `GpuMemoryTotal`, `GpuReplicas`, `GpuVendor`, `GpuModel`, `GpuSharingStrategy` and the MPS, vGPU and MIG columns. Labels win over DCGM for count and memory; memory is the per-GPU label times the GPU count. Without labels, count is the capacity, replicas are slots per GPU, and memory is the DCGM sum. DCGM's model name wins over the label product. | snapshot, oracle, fixture | A label is ignored, a fallback is wrong, or a node without GPUs gets GPU values |
 | `test_node_gpu_labels` | `GpuLabels` equals the node's GPU labels, and none of them stay in `NodeLabels` | snapshot | GPU labels are not split out of the node labels |
 | `test_node_gpu_request_and_limit_series` | Worker 1's `gpu_request` and `gpu_limit` series equal the oracle totals, and no other node has a row | oracle | Wrong GPU total or a node without GPU requests reported |
 | `test_node_dcgm_series` | Five `*_avg.csv` files for the three workers (none for the control plane). Utilization and memory utilization are means over the node's GPUs, memory used and power sums, GPUs-busy counts physical GPUs. | fixture | DCGM series joined to the wrong node, or time-sliced slices counted as GPUs |
@@ -165,8 +167,9 @@ container.
   so real driver and device-plugin behaviour is not checked.
 - The fixture serves no reserved framebuffer memory (`DCGM_FI_DEV_FB_RESERVED`, reported by newer DCGM),
   so the intended exclusion of reserved memory from memory totals is not checked.
-- The one node without the `nvidia.com/gpu.memory` label (`worker2`) holds one GPU, so the DCGM fallback's
-  sum over a node's GPUs is not checked with more than one GPU. MIG slices are not set up either.
+- GPU allocatable below capacity (an unhealthy GPU) needs a device plugin reporting it. The kubelet copies a
+  patched capacity into allocatable, so `GpuTotal` and `GpuReplicas` coming from capacity rather than
+  allocatable is not checked. MIG slices are not set up either.
 
 ## Extend
 

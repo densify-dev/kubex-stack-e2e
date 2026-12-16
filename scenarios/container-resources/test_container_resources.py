@@ -1,6 +1,6 @@
 """Container requests, limits and attributes, namespace quotas and resource quota files.
 
-One namespace with a ResourceQuota holds every kind of owner the collector resolves (Deployment,
+One namespace with two ResourceQuotas holds every kind of owner the collector resolves (Deployment,
 StatefulSet, DaemonSet, Job, CronJob and bare Pods), a native sidecar and a standard init container,
 a pod that restarted once, and a completed Job and a failed Pod that stay in the API. Every expected
 value comes from what Kubernetes reports about those objects (pod specs, owner objects, quota status),
@@ -80,7 +80,12 @@ def _query(name, query, n):
     return PrometheusQuery(name, query, min_results=n)
 
 
-# status.used of cr-quota once every pod is admitted and the completed and failed pods have released theirs, as
+# The quota keys each quota in cr-workload sets, as workload.yaml declares them
+QUOTAS = {
+    "cr-quota": ("cpu", "requests.cpu", "limits.cpu", "requests.memory", "limits.memory", "pods"),
+    "cr-tight": ("cpu", "requests.cpu", "limits.cpu"),
+}
+# status.used of every quota once every pod is admitted and the completed and failed pods have released theirs, as
 # kube-state-metrics exports it: CPU in cores, memory in bytes, pods as a count
 MIB = 2**20
 QUOTA_USED = {
@@ -193,7 +198,11 @@ SCENARIO = ScenarioSpec(
             _query("crash-restarted", f'kube_pod_container_status_restarts_total{{namespace="{CHURN}",pod="crash"}} >= 1', 1),
             # the quota has finished accounting: every used quantity holds its final value (the first snapshot must not see less)
             *(
-                _query(f"quota-used-{key}", f'abs(kube_resourcequota{{namespace="{NAMESPACE}",type="used",resource="{key}"}} - {value}) < 1e-6', 1)
+                _query(
+                    f"quota-used-{key}",
+                    f'abs(max by (resourcequota) (kube_resourcequota{{namespace="{NAMESPACE}",type="used",resource="{key}"}}) - {value}) < 1e-6',
+                    sum(key in keys for keys in QUOTAS.values()),
+                )
                 for key, value in QUOTA_USED.items()
             ),
             _query("survey", f'survey_info{{k8s_namespace_name="{NAMESPACE}"}}', 2),
@@ -295,11 +304,11 @@ def _owner(oracle, entity):
     return _pods(oracle.primary, entity)[0] if kind == "Pod" else _object(oracle, OWNER_RESOURCE[kind], entity)
 
 
-def _quota(oracle, snapshot=None):
+def _quota(oracle, name="cr-quota", snapshot=None):
     return next(
         q
         for q in (snapshot or oracle.primary).objects["resourcequotas"]
-        if q["metadata"]["namespace"] == NAMESPACE and q["metadata"]["name"] == "cr-quota"
+        if q["metadata"]["namespace"] == NAMESPACE and q["metadata"]["name"] == name
     )
 
 
@@ -369,7 +378,7 @@ def test_workload_is_steady_through_the_window(run):
             )
             for entity in ENTITY_TYPES
         }
-        return pods, _quota(run.oracle, snapshot)["status"]["used"]
+        return pods, {name: _quota(run.oracle, name, snapshot)["status"]["used"] for name in QUOTAS}
 
     first = state(run.snapshots[0])
     for snapshot in run.snapshots[1:]:
@@ -558,19 +567,46 @@ def test_container_labels_carry_the_image(archive, oracle, entity, container):
     assert label_map(row["ContainerLabels"])["image_spec"] == _spec(oracle, entity, container)["image"]
 
 
-NAMESPACE_QUOTA = {  # column: (quota key, conversion), read from status.hard
-    "NamespaceCpuRequest": ("requests.cpu", _mcores),
-    "NamespaceCpuLimit": ("limits.cpu", _mcores),
-    "NamespaceMemoryRequest": ("requests.memory", _mib),
-    "NamespaceMemoryLimit": ("limits.memory", _mib),
-    "NamespacePodsLimit": ("pods", _count),
+# Quota keys per resource, in order of preference: cpu and memory are aliases of their requests.* key, and pods
+# is preferred over count/pods. The collector takes the tightest value of the first group any quota sets, within
+# one quota (rq/rq.go:84-97) and across a namespace's quotas (container/container.go:625-629).
+CPU_REQUEST, CPU_LIMIT = (("requests.cpu", "cpu"),), (("limits.cpu",),)
+MEMORY_REQUEST, MEMORY_LIMIT = (("requests.memory", "memory"),), (("limits.memory",),)
+PODS = (("pods",), ("count/pods",))
+
+
+def _tightest(amounts, groups, convert):
+    """The collector's value for ``groups`` over a list of status.hard or status.used maps; "" when none sets a key."""
+
+    for keys in groups:
+        if values := [convert(a[k], k) for a in amounts for k in keys if k in a]:
+            return str(min(values))
+    return ""
+
+
+NAMESPACE_QUOTA = {  # column: (key groups, conversion), read from status.hard of every quota
+    "NamespaceCpuRequest": (CPU_REQUEST, _mcores),
+    "NamespaceCpuLimit": (CPU_LIMIT, _mcores),
+    "NamespaceMemoryRequest": (MEMORY_REQUEST, _mib),
+    "NamespaceMemoryLimit": (MEMORY_LIMIT, _mib),
+    "NamespacePodsLimit": (PODS, _count),
 }
+
+
+def test_quotas_make_the_tightest_value_differ(oracle):
+    """cr-tight's cpu is below its requests.cpu and below cr-quota's, so neither the last key nor the last quota
+    gives the tightest value."""
+
+    tight, wide = (_quota(oracle, name)["status"]["hard"] for name in ("cr-tight", "cr-quota"))
+    assert quantity(tight["cpu"], "cr-tight cpu") < quantity(tight["requests.cpu"], "cr-tight requests.cpu")
+    assert quantity(tight["cpu"], "cr-tight cpu") < quantity(wide["requests.cpu"], "cr-quota requests.cpu")
+    assert quantity(tight["limits.cpu"], "cr-tight limits.cpu") < quantity(wide["limits.cpu"], "cr-quota limits.cpu")
 
 
 @pytest.mark.parametrize("column", NAMESPACE_QUOTA)
 def test_namespace_quota_columns(archive, oracle, column):
-    key, convert = NAMESPACE_QUOTA[column]
-    expected = str(convert(_quota(oracle)["status"]["hard"][key], f"hard {key}"))
+    groups, convert = NAMESPACE_QUOTA[column]
+    expected = _tightest([_quota(oracle, name)["status"]["hard"] for name in QUOTAS], groups, convert)
     rows = _ours(archive, "container/attributes.csv").rows
     assert rows
     for row in rows:
@@ -615,12 +651,15 @@ def test_container_config(archive, oracle, entity, container):
 
 @pytest.mark.parametrize("path", ["rq/config.csv", "rq/attributes.csv"])
 def test_quota_is_described_once(archive, path):
-    assert [(r["ClusterName"], r["Namespace"], r["RqName"]) for r in archive.csv(path)] == [(CLUSTER, NAMESPACE, "cr-quota")]
+    assert sorted((r["ClusterName"], r["Namespace"], r["RqName"]) for r in archive.csv(path)) == [
+        (CLUSTER, NAMESPACE, name) for name in sorted(QUOTAS)
+    ]
 
 
-def test_quota_description(archive, oracle):
-    row = archive.csv("rq/attributes.csv").one(Namespace=NAMESPACE, RqName="cr-quota")
-    quota = _quota(oracle)
+@pytest.mark.parametrize("name", QUOTAS)
+def test_quota_description(archive, oracle, name):
+    row = archive.csv("rq/attributes.csv").one(Namespace=NAMESPACE, RqName=name)
+    quota = _quota(oracle, name)
     assert (row["VirtualTechnology"], row["VirtualDomain"], row["VirtualDatacenter"]) == ("ResourceQuota", CLUSTER, NAMESPACE)
     assert datetime.fromisoformat(row["CreateTime"]) == datetime.fromisoformat(quota["metadata"]["creationTimestamp"])
     hard = quota["status"]["hard"]
@@ -629,42 +668,53 @@ def test_quota_description(archive, oracle):
     }
 
 
-QUOTA_ATTRIBUTES = {  # column: (status field, quota key, conversion)
-    "CpuLimit": ("used", "limits.cpu", _mcores),
-    "CpuRequest": ("used", "requests.cpu", _mcores),
-    "MemoryLimit": ("used", "limits.memory", _mib),
-    "MemoryRequest": ("used", "requests.memory", _mib),
-    "CurrentSize": ("used", "pods", _count),
-    **{column: ("hard", key, convert) for column, (key, convert) in NAMESPACE_QUOTA.items()},
+QUOTA_ATTRIBUTES = {  # column: (status field, key groups, conversion); a quota without the key leaves it blank
+    "CpuLimit": ("used", CPU_LIMIT, _mcores),
+    "CpuRequest": ("used", CPU_REQUEST, _mcores),
+    "MemoryLimit": ("used", MEMORY_LIMIT, _mib),
+    "MemoryRequest": ("used", MEMORY_REQUEST, _mib),
+    "CurrentSize": ("used", PODS, _count),
+    **{column: ("hard", groups, convert) for column, (groups, convert) in NAMESPACE_QUOTA.items()},
 }
 
 
+@pytest.mark.parametrize("name", QUOTAS)
 @pytest.mark.parametrize("column", QUOTA_ATTRIBUTES)
-def test_quota_attributes(archive, oracle, column):
-    field, key, convert = QUOTA_ATTRIBUTES[column]
-    expected = str(convert(_quota(oracle)["status"][field][key], f"{field} {key}"))
-    assert archive.csv("rq/attributes.csv").one(Namespace=NAMESPACE, RqName="cr-quota")[column] == expected
+def test_quota_attributes(archive, oracle, column, name):
+    field, groups, convert = QUOTA_ATTRIBUTES[column]
+    expected = _tightest([_quota(oracle, name)["status"][field]], groups, convert)
+    assert archive.csv("rq/attributes.csv").one(Namespace=NAMESPACE, RqName=name)[column] == expected
 
 
-QUOTA_SERIES = [  # path, column, quota key, factor from Kubernetes' base unit
-    ("rq/cpu_limits.csv", "CpuLimits", "limits.cpu", 1000),
-    ("rq/cpu_requests.csv", "CpuRequests", "requests.cpu", 1000),
-    ("rq/mem_limits.csv", "MemLimits", "limits.memory", 1),
-    ("rq/mem_requests.csv", "MemRequests", "requests.memory", 1 / MIB),
-    ("rq/pods.csv", "PodsLimits", "pods", 1),
+QUOTA_SERIES = [  # path, column, key groups, factor from Kubernetes' base unit
+    ("rq/cpu_limits.csv", "CpuLimits", CPU_LIMIT, 1000),
+    ("rq/cpu_requests.csv", "CpuRequests", CPU_REQUEST, 1000),
+    ("rq/mem_limits.csv", "MemLimits", MEMORY_LIMIT, 1),
+    ("rq/mem_requests.csv", "MemRequests", MEMORY_REQUEST, 1 / MIB),
+    ("rq/pods.csv", "PodsLimits", PODS, 1),
 ]
 
 
-@pytest.mark.parametrize("path", [case[0] for case in QUOTA_SERIES])
-def test_quota_series_follow_the_grid(archive, path):
-    assert_metric_grid(archive.csv(path), ["ClusterName", "Namespace", "RqName"], [(CLUSTER, NAMESPACE, "cr-quota")], _grid(archive))
+def _used(oracle, name, groups):
+    """status.used of the first key group the quota sets (rq/rq.go:242-243), None when it sets none."""
+
+    used = _quota(oracle, name)["status"]["used"]
+    return next((quantity(used[k], f"{name} used {k}") for keys in groups for k in keys if k in used), None)
 
 
-@pytest.mark.parametrize("path,column,key,factor", QUOTA_SERIES, ids=[case[0] for case in QUOTA_SERIES])
-def test_quota_series_match_status_used(archive, oracle, path, column, key, factor):
-    expected = float(quantity(_quota(oracle)["status"]["used"][key], f"cr-quota used {key}")) * factor
+@pytest.mark.parametrize("path,column,groups,factor", QUOTA_SERIES, ids=[case[0] for case in QUOTA_SERIES])
+def test_quota_series_follow_the_grid(archive, oracle, path, column, groups, factor):
+    """One identity per quota that sets the file's key: cr-tight has no memory or pods key."""
+
+    identities = [(CLUSTER, NAMESPACE, name) for name in QUOTAS if _used(oracle, name, groups) is not None]
+    assert_metric_grid(archive.csv(path), ["ClusterName", "Namespace", "RqName"], identities, _grid(archive))
+
+
+@pytest.mark.parametrize("path,column,groups,factor", QUOTA_SERIES, ids=[case[0] for case in QUOTA_SERIES])
+def test_quota_series_match_status_used(archive, oracle, path, column, groups, factor):
     for row in archive.csv(path):
-        assert float(row[column]) == pytest.approx(expected, abs=TOLERANCE), f"{path} at {row['MetricTime']}"
+        expected = float(_used(oracle, row["RqName"], groups)) * factor
+        assert float(row[column]) == pytest.approx(expected, abs=TOLERANCE), f"{path} {row['RqName']} at {row['MetricTime']}"
 
 
 # --- node/, node_group/, cluster/: terminated pods are excluded ---------------

@@ -63,9 +63,10 @@ _CONTAINER_ATTRIBUTES = {
         ("VirtualTechnology", "VirtualDomain", "VirtualDatacenter", "VirtualCluster", "ContainerType", "CreatedByKind", "CreatedByName"),
         _t(_CR + "test_attribute_identity_columns"),
     ),
+    "HpaLabels": _t(_HPA + "test_hpa_attributes_on_target_containers"),
     **dict.fromkeys(
-        ("HpaLabels", "HpaTargetMetricName", "HpaTargetMetrics"),
-        _t(_HPA + "test_hpa_attributes_on_target_containers"),
+        ("HpaTargetMetricName", "HpaTargetMetrics"),
+        _t(_HPA + "test_hpa_attributes_on_target_containers", _KR + "test_hpa_target_metrics_are_listed_once"),
     ),
     **dict.fromkeys(
         ("HpaTargetMetricType", "HpaTargetMetricValue"),
@@ -92,9 +93,10 @@ _CONTAINER_ATTRIBUTES = {
     ),
     "NamespaceLabels": _t(_CR + "test_namespace_labels"),
     **dict.fromkeys(
-        ("NamespaceCpuRequest", "NamespaceCpuLimit", "NamespaceMemoryRequest", "NamespaceMemoryLimit", "NamespacePodsLimit"),
+        ("NamespaceCpuRequest", "NamespaceCpuLimit", "NamespaceMemoryRequest", "NamespaceMemoryLimit"),
         _t(_CR + "test_namespace_quota_columns"),
     ),
+    "NamespacePodsLimit": _t(_CR + "test_namespace_quota_columns", _KR + "test_namespace_pods_limit"),
 }
 _HPA_NO_CURRENT = "excluded:needs the resource metrics API; metrics-server is not installed because real usage changes on every HPA sync and has no exact truth, so the file is asserted absent"
 _HPA_NO_SCALING_LIMITED = "excluded:the HPA controller sets ScalingLimited only after computing a scale from metrics, which needs metrics-server (not installed, see the current-metric files); the file is asserted absent"
@@ -115,7 +117,7 @@ _NODE_ATTRIBUTES = {
         [f"{kind}{name}" for kind in ("Capacity", "Allocatable") for name in ("Pods", "Cpu", "CpuMcores", "Memory", "EphemeralStorage", "HugePages")],
         _t(_NP + "test_node_attribute_capacity_and_allocatable"),
     ),
-    "NodeTaints": _t(_NP + "test_node_attribute_taints"),
+    "NodeTaints": _t(_NP + "test_node_attribute_taints", _KR + "test_node_taints"),
     **dict.fromkeys(("NetworkSpeed", "MemoryTotalBytes"), _t(_NE + "test_node_network_speed_and_memory_total")),
     "NodeLabels": _t(_NP + "test_node_attribute_labels"),
     **dict.fromkeys(
@@ -317,12 +319,12 @@ INVENTORY: dict[str, dict[str, str]] = {
     "hpa/hpa_extra_memory_current_avg.csv": _csv(HP + "HpaMemoryCurrentAvg", HpaMemoryCurrentAvg=_HPA_EXTRA_NO_METRICS),
     "hpa/hpa_extra_memory_current_utilization.csv": _csv(HP + "HpaMemoryCurrentUtilization", HpaMemoryCurrentUtilization=_HPA_EXTRA_NO_METRICS),
     "rq/config.csv": _csv("AuditTime,ClusterName,Namespace,RqName", AuditTime=_AUDIT_TIME),
-    "rq/attributes.csv": _csv("ClusterName,Namespace,RqName,VirtualTechnology,VirtualDomain,VirtualDatacenter,CreateTime,ResourceMetadata,CpuLimit,CpuRequest,MemoryLimit,MemoryRequest,CurrentSize,NamespaceCpuLimit,NamespaceCpuRequest,NamespaceMemoryLimit,NamespaceMemoryRequest,NamespacePodsLimit", **dict.fromkeys(("VirtualTechnology", "VirtualDomain", "VirtualDatacenter", "CreateTime", "ResourceMetadata"), _t(_CR + "test_quota_description")), **dict.fromkeys(("CpuLimit", "CpuRequest", "MemoryLimit", "MemoryRequest", "CurrentSize", "NamespaceCpuLimit", "NamespaceCpuRequest", "NamespaceMemoryLimit", "NamespaceMemoryRequest", "NamespacePodsLimit"), _t(_CR + "test_quota_attributes"))),
+    "rq/attributes.csv": _csv("ClusterName,Namespace,RqName,VirtualTechnology,VirtualDomain,VirtualDatacenter,CreateTime,ResourceMetadata,CpuLimit,CpuRequest,MemoryLimit,MemoryRequest,CurrentSize,NamespaceCpuLimit,NamespaceCpuRequest,NamespaceMemoryLimit,NamespaceMemoryRequest,NamespacePodsLimit", **dict.fromkeys(("VirtualTechnology", "VirtualDomain", "VirtualDatacenter", "CreateTime", "ResourceMetadata"), _t(_CR + "test_quota_description")), **dict.fromkeys(("CpuLimit", "CpuRequest", "MemoryLimit", "MemoryRequest", "NamespaceCpuLimit", "NamespaceCpuRequest", "NamespaceMemoryLimit", "NamespaceMemoryRequest"), _t(_CR + "test_quota_attributes")), **dict.fromkeys(("CurrentSize", "NamespacePodsLimit"), _t(_CR + "test_quota_attributes", _KR + "test_quota_pod_attributes"))),
     "rq/cpu_limits.csv": _csv(RQ + "CpuLimits", CpuLimits=_RQ_SERIES),
     "rq/cpu_requests.csv": _csv(RQ + "CpuRequests", CpuRequests=_t(_CR + "test_quota_series_match_status_used", _KR + "test_quota_cpu_requests_series")),
     "rq/mem_limits.csv": _csv(RQ + "MemLimits", MemLimits=_RQ_SERIES),
     "rq/mem_requests.csv": _csv(RQ + "MemRequests", MemRequests=_RQ_SERIES),
-    "rq/pods.csv": _csv(RQ + "PodsLimits", PodsLimits=_RQ_SERIES),
+    "rq/pods.csv": _csv(RQ + "PodsLimits", PodsLimits=_t(_CR + "test_quota_series_match_status_used", _KR + "test_quota_pod_series")),
     "crq/config.csv": _csv("AuditTime,ClusterName,CrqName", AuditTime=_AUDIT_TIME),
     "crq/attributes.csv": _csv("ClusterName,CrqName,VirtualTechnology,VirtualDomain,VirtualDatacenter,VirtualCluster,SelectorType,SelectorKey,SelectorValue,CreateTime,NamespaceLabels,ResourceMetadata,CpuLimit,CpuRequest,MemoryLimit,MemoryRequest,CurrentSize,NamespaceCpuLimit,NamespaceCpuRequest,NamespaceMemoryLimit,NamespaceMemoryRequest,NamespacePodsLimit,Namespaces"),
     "crq/cpu_limits.csv": _csv(CR + "CpuLimits"),

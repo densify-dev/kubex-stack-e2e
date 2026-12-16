@@ -82,7 +82,8 @@ current CPU and memory and `ScalingLimited` are not written.
 
 The same spec series, joined with `kube_horizontalpodautoscaler_labels`, fill the `Hpa*` attribute
 columns. Two target metrics mean the single-metric type and value stay empty, one metric keeps them, and
-`HpaTargetMetrics` holds every `<metric>|<type>|<value>` entry, joined with `###`.
+`HpaTargetMetrics` holds every `<metric>|<type>|<value>` entry, joined with `###`, each once. The order is
+not defined, so the tests compare these lists as multisets.
 
 ```csv
 EntityName,ContainerName,HpaName,HpaTargetMetricName,HpaTargetMetricType,HpaTargetMetrics
