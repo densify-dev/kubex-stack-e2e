@@ -23,7 +23,7 @@ Code: [`test_nodegroup_roles.py`](../../scenarios/nodegroup-roles/test_nodegroup
 | Cluster | 1 control plane (`stack-e2e-system=system`, runs the stack, role `control-plane`) + 3 workers. `worker`: roles `infra` and `worker`. `worker2`: role `gpu`. `worker3`: no role. Each node has an instance-type label, and `stack-e2e.kubex.ai/expect-group` marks the expected group for the oracle only. |
 | Workloads | `nodegroup-roles-workload`: bare Pods `on-worker` (250m / 192Mi request, 700m / 384Mi limit), `on-worker2` (400m / 320Mi, 900m / 640Mi), `on-worker3` (600m / 448Mi, 1200m / 896Mi), each pinned to its worker by hostname. |
 | Fixtures | none |
-| Collector settings | `Collection(interval="minutes", interval_size=1, history=1, sample_rate=1)`, `role_list=control-plane,infra,worker`. No `node_group_list`: the chart default matches no label on Kind. Node exporter, GPU process exporter, Beyla, node labeler and the ephemeral-storage exporter are disabled. |
+| Collector settings | `Collection(interval="minutes", interval_size=1, sample_rate=1)`, `role_list=control-plane,infra,worker`. No `node_group_list`: the chart default matches no label on Kind. Node exporter, GPU process exporter, Beyla, node labeler and the ephemeral-storage exporter are disabled. |
 | Window | 180 s |
 | Readiness gates | `node-roles` (4), `node-allocatable-resources` (8), `workload-cpu-requests`, `workload-memory-requests`, `workload-cpu-limits`, `workload-memory-limits` (3 each). Lifecycle waits for the three pods to be Ready. |
 | Snapshots | nodes and pods only |

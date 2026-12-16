@@ -23,7 +23,7 @@ Code: [`test_ephemeral_storage.py`](../../scenarios/ephemeral-storage/test_ephem
 | Cluster | 1 control plane (`stack-e2e-system=system`, runs the stack) + 2 workers in node group `eph-workers` (`topology.kubex.ai/node-group`). Worker 1 sets kubelet `system-reserved: ephemeral-storage=1Gi`. |
 | Workloads | `ephemeral-storage-workload`: StatefulSet `eph` (1 replica, pod `eph-0`) pinned to worker 1. Containers `c1` (100Mi request, 200Mi limit) and `c2` (300Mi, 500Mi), each with its own `emptyDir`, plus one shared `emptyDir`. |
 | Fixtures | `k8s-ephemeral-storage-metrics`: stands in for the chart's exporter of the same name (the chart's copy is disabled, so Prometheus keeps the target). Serves node capacity and availability for all three nodes, and rootfs, log and volume usage for `eph-0`. |
-| Collector settings | `Collection(interval="minutes", interval_size=1, history=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter, Beyla, GPU process exporter and node labeler are disabled. |
+| Collector settings | `Collection(interval="minutes", interval_size=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter, Beyla, GPU process exporter and node labeler are disabled. |
 | Window | 180 s |
 | Readiness gates | `exporter-nodes` (3), `exporter-volumes` (4), `eph-running`, `eph-owner`, `eph-requests` (2), `eph-limits` (2), `allocatable-storage` (3) |
 | Snapshots | nodes and pods only |

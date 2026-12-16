@@ -17,7 +17,7 @@ from collections import Counter
 
 import pytest
 
-from harness.archive import expected_timestamps, label_map, prometheus_labels
+from harness.archive import assert_metric_grid, expected_timestamps, label_map, prometheus_labels
 from harness.universal import *  # noqa: F403 - collected as this scenario's tests
 from harness.spec import (
     BASE_FILES,
@@ -119,9 +119,7 @@ SCENARIO = ScenarioSpec(
         ],
     ),
     forwarder=ForwarderSpec(
-        # history=2 is set to prove the collector ignores it and reads one interval
-        window_seconds=240,
-        collection=Collection(interval="minutes", interval_size=1, history=2, sample_rate=1),
+        collection=Collection(interval="minutes", interval_size=1, sample_rate=1),
     ),
     files=BASE_FILES | frozenset(HPA_FILES),
 )
@@ -179,21 +177,10 @@ def test_hpa_series_identities(archive, oracle, path, stem, hpas):
     assert seen == {_identity(name) for name in _expected(oracle, stem, hpas)}, path
 
 
-def test_hpa_series_ignore_history(archive, oracle):
-    """The collector ignores history=2 and runs one range query over [AT-1m, AT], so every identity has
-    exactly one sample at each step of that interval."""
-
-    expected = Counter(expected_timestamps(_audit_time(archive), Collection(interval="minutes", interval_size=1, sample_rate=1)))
-    failures = []
-    for path, stem, hpas in SERIES_FILES:
-        times = {}
-        for row in archive.csv(path):
-            times.setdefault(tuple(row[k] for k in KEYS), []).append(row["MetricTime"])
-        for name in _expected(oracle, stem, hpas):
-            observed = Counter(times.get(_identity(name), []))
-            if observed != expected:
-                failures.append(f"{path} {name}: expected {dict(sorted(expected.items()))}, observed {dict(sorted(observed.items()))}")
-    assert not failures, "MetricTime counts differ in {} identities:\n{}".format(len(failures), "\n".join(failures))
+@pytest.mark.parametrize("path,stem,hpas", SERIES_FILES, ids=[case[0].removesuffix(".csv") for case in SERIES_FILES])
+def test_hpa_series_follow_the_grid(archive, oracle, path, stem, hpas):
+    identities = [_identity(name) for name in _expected(oracle, stem, hpas)]
+    assert_metric_grid(archive.csv(path), KEYS, identities, expected_timestamps(_audit_time(archive), SCENARIO.forwarder.collection))
 
 
 @pytest.mark.parametrize("path,stem,hpas", SERIES_FILES, ids=[case[0].removesuffix(".csv") for case in SERIES_FILES])

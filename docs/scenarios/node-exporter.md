@@ -23,7 +23,7 @@ Code: [`test_node_exporter.py`](../../scenarios/node-exporter/test_node_exporter
 | Cluster | 1 control plane (`stack-e2e-system=system`, runs the stack, in no node group) + 2 workers in node group `ne-workers` (`topology.kubex.ai/node-group`). |
 | Workloads | none. Container files come from system pods. |
 | Fixtures | `kubex-prometheus-node-exporter`: stands in for the chart's node exporter of the same name (the chart's copy is disabled). Serves CPU, memory, disk, NIC, OOM and throttle series for all three nodes, each with a `node` label. Rates scale per node with `SCALE` (1, 2, 4). |
-| Collector settings | `Collection(interval="minutes", interval_size=1, history=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Beyla, GPU process exporter, node labeler and the ephemeral-storage exporter are disabled. Real cAdvisor stays on. |
+| Collector settings | `Collection(interval="minutes", interval_size=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Beyla, GPU process exporter, node labeler and the ephemeral-storage exporter are disabled. Real cAdvisor stays on. |
 | Window | 240 s, because the collector queries `increase(...[1m20s])` |
 | Readiness gates | `exporter-node-labels` (3), `exporter-cpus` (6), `group-labels` (2), `root-working-set` (3), `allocatable-memory` (3) |
 | Snapshots | nodes and pods only |
@@ -125,8 +125,6 @@ ratios) and `COUNT` (event counts, exact whole numbers).
 
 ## Not covered
 
-- Whether loopback traffic belongs in the network totals is for the collector team to decide. The suite
-  expects it excluded and serves `lo` to check that.
 - A collector configured for several clusters. Each run has one, so the reclaimable-memory adjustment
   in the `memory_actual_*` files is not checked across clusters.
 - `MemoryWs` values come from real cAdvisor, which has no independent truth. Their grid is checked, and

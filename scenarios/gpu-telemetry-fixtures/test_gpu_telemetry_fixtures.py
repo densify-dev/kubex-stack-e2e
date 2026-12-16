@@ -270,7 +270,7 @@ SCENARIO = ScenarioSpec(
     forwarder=ForwarderSpec(
         # rate(...[1m20s]) inside a [1m:20s] subquery at AuditTime-60s needs samples from AuditTime-180s
         window_seconds=240,
-        collection=Collection(interval="minutes", interval_size=1, history=1, sample_rate=1),
+        collection=Collection(interval="minutes", interval_size=1, sample_rate=1),
     ),
     # No lifecycle Wait: the StatefulSet pods may not exist yet when kubectl wait runs; the queries wait instead.
     files=BASE_FILES | frozenset(GPU_FILES),

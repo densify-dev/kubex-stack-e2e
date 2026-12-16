@@ -174,7 +174,6 @@ def template_args(
         "container-optimization-data-forwarder.config.forwarder.densify.endpoint": "/upload",
         "container-optimization-data-forwarder.config.collection.interval": collection.interval,
         "container-optimization-data-forwarder.config.collection.interval_size": collection.interval_size,
-        "container-optimization-data-forwarder.config.collection.history": collection.history,
         "container-optimization-data-forwarder.config.collection.sample_rate": collection.sample_rate,
         "container-optimization-data-forwarder.config.clusters[0].name": scenario_name,
         "container-optimization-data-forwarder.job.enable": False,

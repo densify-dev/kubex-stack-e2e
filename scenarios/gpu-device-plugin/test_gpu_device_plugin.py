@@ -291,7 +291,7 @@ SCENARIO = ScenarioSpec(
     forwarder=ForwarderSpec(
         # gauges only: avg_over_time(...[1m0s]) at AuditTime-60s needs samples from AuditTime-120s
         window_seconds=180,
-        collection=Collection(interval="minutes", interval_size=1, history=1, sample_rate=1),
+        collection=Collection(interval="minutes", interval_size=1, sample_rate=1),
     ),
     # No lifecycle Wait: the StatefulSet pods may not exist yet when kubectl wait runs; the queries wait instead.
     files=BASE_FILES | frozenset(GPU_FILES),
@@ -403,7 +403,7 @@ def _expected_node_attributes(oracle, node):
         # Usable memory of the whole node: the per-GPU label times the GPU count, or DCGM's sum when unlabelled (W2)
         "GpuMemoryTotal": (
             str(int(labels["nvidia.com/gpu.memory"]) * int(labels["nvidia.com/gpu.count"]))
-            if "nvidia.com/gpu.memory" in labels
+            if {"nvidia.com/gpu.memory", "nvidia.com/gpu.count"} <= labels.keys()
             else str(sum(g.card[1] for g in gpus)) if gpus else ""
         ),
         # W2: no gpu.replicas label, so the allocatable fallback again (node/collection.go:86)

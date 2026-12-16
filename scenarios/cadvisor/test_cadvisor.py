@@ -16,6 +16,7 @@ from collections import namedtuple
 import pytest
 
 from harness.archive import assert_metric_grid, expected_timestamps
+from harness.prometheus import EVENT_WINDOW
 from harness.universal import *  # noqa: F403 - collected as this scenario's tests
 from harness.spec import (
     BASE_FILES,
@@ -105,8 +106,6 @@ def _cadvisor_series():
 # extrapolation factor cancels), written with %f (5e-7).
 RATE = {"rel": 1e-2}
 EXACT = {"rel": 0, "abs": 1e-6}
-SCRAPE_INTERVAL = 20  # seconds, the chart's scrape interval for every job
-EVENT_WINDOW = 60 + SCRAPE_INTERVAL  # the 60s sample plus the collector's one-scrape padding
 
 # stem, column, value per pod container, how the owner's pods combine, tolerance
 FAMILIES = [
@@ -213,7 +212,7 @@ SCENARIO = ScenarioSpec(
     forwarder=ForwarderSpec(
         # the collector queries increase(...[1m20s]), which needs samples from 80s before the first grid point
         window_seconds=240,
-        collection=Collection(interval="minutes", interval_size=1, history=1, sample_rate=1),
+        collection=Collection(interval="minutes", interval_size=1, sample_rate=1),
     ),
     # No lifecycle Wait: the StatefulSet pods may not exist yet when kubectl wait runs; the queries wait instead.
     files=BASE_FILES | frozenset(NEW_FILES),

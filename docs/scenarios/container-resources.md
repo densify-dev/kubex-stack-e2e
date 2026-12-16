@@ -24,7 +24,7 @@ Code: [`test_container_resources.py`](../../scenarios/container-resources/test_c
 | Cluster | 1 control plane (system pods) + 2 workers in node group `cr-workers` (`topology.kubex.ai/node-group`). `crashLoopBackOff.maxContainerRestartPeriod: 1s` on every kubelet. |
 | Workloads | `cr-workload` (with quota `cr-quota`): `web` (2 replicas, init `setup`, sidecar `proxy`, `app`), `db`, `agent` (DaemonSet), `batch` (2 parallel pods), `tick` (CronJob), `solo` (exits 42 once, then runs), `done` (completed Job), `failed` (failed Pod). `cr-churn`: `crash` (exits 42 every ~102 s), `churn` (CronJob, 90 s pods every minute), `mixed` (Indexed Job, one pod finishes, one runs). `cr-jvm`: the fixture Deployment `jvm-app-fixture` (container `metrics`, no requests) on `worker`. |
 | Fixtures | `kubex-beyla`: `survey_info` runtimes for `web/app` (go), `db/db` (java) and `cr-jvm/jvm-app-fixture/metrics` (java), standing in for Beyla. `jvm-app` (port 9404): JMX exporter series for one JVM. |
-| Collector settings | `Collection(interval="minutes", interval_size=3, history=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter disabled. `prometheus.appScrapeConfigs.jvm.serviceLabels` selects the `jvm-app` Service, so the chart's `kubex-jvm-endpoint` job scrapes it and adds `namespace`, `pod` and `container`. |
+| Collector settings | `Collection(interval="minutes", interval_size=3, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter disabled. `prometheus.appScrapeConfigs.jvm.serviceLabels` selects the `jvm-app` Service, so the chart's `kubex-jvm-endpoint` job scrapes it and adds `namespace`, `pod` and `container`. |
 | Window | 240 s |
 | Readiness gates | `running` (9), `succeeded`, `failed`, `terminal-requests` (4), `sidecars` (2), `cronjob-job`, `agent-available`, `solo-restarted`, `churn-running`, `mixed-running`, `mixed-finished`, `crash-restarted`, `quota-used-<key>` (one per `QUOTA_USED` key), `survey` (2), `jvm-families` (9), `jvm-gc-history` (2), `jvm-survey` (1). Lifecycle waits for `web` and `done`. |
 | Snapshots | `resourcequotas`, `namespaces`, `deployments`, `statefulsets`, `daemonsets`, `jobs`, `cronjobs` |
@@ -135,7 +135,7 @@ stems are MiB (bytes / 2^20). GC overhead is the summed rate of `jvm_gc_collecti
 | `test_attribute_identity_columns` | `ContainerType` (`NativeSidecarInit` for `web/proxy`), `Virtual*`, `CreatedByKind/Name` | snapshot | Owner resolution or sidecar detection is wrong |
 | `test_request_and_limit_attributes` | CPU in whole mcores, memory in floored MiB. Empty for terminal pods. | snapshot | Wrong unit, rounding or source |
 | `test_power_state` | `Running`, or `Terminated` for `done` and `failed` | snapshot | Wrong state for terminated pods |
-| `test_current_size_attribute` | Running pods per owner. Empty for bare pods and for a Job that finished before the window. | snapshot | Wrong owner size |
+| `test_current_size_attribute` | Running pods per owner; configured parallelism for the active Jobs `batch` and `mixed`. Empty for bare pods and for a Job that finished before the window. | snapshot | Wrong owner size |
 | `test_container_restarts` | Sum of `restartCount` (`solo` is 1) | snapshot | Restart counter is wrong |
 | `test_qos_class` | Pod `status.qosClass` | snapshot | Wrong QoS |
 | `test_create_time` | Owner `creationTimestamp` | snapshot | Wrong creation time |
@@ -149,7 +149,8 @@ stems are MiB (bytes / 2^20). GC overhead is the summed rate of `jvm_gc_collecti
 | `test_request_and_limit_series_follow_the_grid` | `cpu_request`, `cpu_limit`, `memory_request`, `memory_limit`: exact identities (no terminal pods) and grid | snapshot, grid | Missing or extra series or steps |
 | `test_request_and_limit_series_match_the_spec` | Raw mcores and MiB within 1e-6 | snapshot | Wrong value or unit |
 | `test_current_size_series_follow_the_grid` | `current_size.csv` identities are the controllers, on the grid | grid | Missing or extra series |
-| `test_current_size_series_match_running_pods` | Every sample equals the running pod count | snapshot | Wrong size |
+| `test_current_size_series_match_running_pods` | Every sample equals the running pod count, or the parallelism of an active Job | snapshot | Wrong size |
+| `test_current_size_series_of_a_partly_finished_job` | `mixed` (parallelism 2, one pod finished) has a series on the grid at 2 | snapshot, grid | Size counts running pods instead of parallelism |
 | `test_jvm_attributes_come_from_the_exporter` | `JvmHeapInitMib` 256.500000 and `JvmHeapMaxMib` 1024.250000 from `area="heap"` only, one `java` runtime with the exporter's details, label `runtime.kubex.ai=java` | fixture | Wrong area, unit or truncation, or Beyla's entry duplicated instead of replaced |
 | `test_other_containers_have_no_jvm_heap` | Every other container, `db` included, has empty heap columns | fixture | JVM data leaks to a container without an exporter |
 | `test_jvm_workloads_match_the_fixture` | Each of the 12 `container/{avg,max}_jvm_*.csv` holds only the fixture container, on the grid, with the fixture value | fixture, grid | Wrong aggregation, MiB conversion or GC rate |

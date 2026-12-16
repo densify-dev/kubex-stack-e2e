@@ -25,7 +25,7 @@ Code: [`test_node_pressure.py`](../../scenarios/node-pressure/test_node_pressure
 | Cluster | 1 control plane (`stack-e2e-system=system`, runs the stack) + 3 workers. `worker` and `worker2` are in node group `pool-a` and set kubelet `system-reserved: cpu=500m,memory=1Gi`. `worker3` is in `pool-b`, tainted `stack-e2e.kubex.ai/dedicated=pressure:NoSchedule`, with no reservation. Each node has a `node.kubernetes.io/instance-type` label (`e2e.pool-a`, `e2e.pool-b`, `e2e.system`). Workers also carry `topology.kubernetes.io/region=e2e-region` and `topology.kubernetes.io/zone` (`e2e-zone-a` for `pool-a`, `e2e-zone-b` for `pool-b`). |
 | Workloads | `node-pressure-workload`: bare Pods `on-worker` (300m / 256Mi request, 600m / 512Mi limit), `on-worker2` (500m / 384Mi, 800m / 768Mi) and `on-worker3` (700m / 512Mi, 1500m / 1Gi, tolerates the taint). Each is pinned to its worker by hostname. |
 | Fixtures | none |
-| Collector settings | `Collection(interval="minutes", interval_size=1, history=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter, GPU process exporter, Beyla, node labeler and the ephemeral-storage exporter are disabled. |
+| Collector settings | `Collection(interval="minutes", interval_size=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter, GPU process exporter, Beyla, node labeler and the ephemeral-storage exporter are disabled. |
 | Window | 180 s |
 | Readiness gates | `pool-labels` (3), `dedicated-taint` (1), `node-allocatable-resources` (8), `workload-cpu-requests`, `workload-memory-requests`, `workload-cpu-limits`, `workload-memory-limits` (3 each). Lifecycle waits for the three pods to be Ready. |
 | Snapshots | nodes and pods only |

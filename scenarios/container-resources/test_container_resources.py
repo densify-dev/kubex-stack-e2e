@@ -206,7 +206,7 @@ SCENARIO = ScenarioSpec(
     ),
     forwarder=ForwarderSpec(
         window_seconds=240,
-        collection=Collection(interval="minutes", interval_size=3, history=1, sample_rate=1),
+        collection=Collection(interval="minutes", interval_size=3, sample_rate=1),
     ),
     resources=["workload.yaml"],
     lifecycle=[
@@ -279,12 +279,12 @@ def _statuses(pod, container):
     return [s for s in status.get("containerStatuses", []) + status.get("initContainerStatuses", []) if s["name"] == container]
 
 
-def _object(oracle, resource, name):
+def _object(oracle, resource, name, namespace=NAMESPACE):
     return next(
         item
         for item in oracle.primary.objects[resource]
         if item["metadata"]["name"] == name
-        and (resource == "namespaces" or item["metadata"].get("namespace") == NAMESPACE)
+        and (resource == "namespaces" or item["metadata"].get("namespace") == namespace)
     )
 
 
@@ -469,18 +469,35 @@ def test_current_size_series_follow_the_grid(archive):
     assert_metric_grid(_ours(archive, "container/current_size.csv"), KEYS, identities, _grid(archive))
 
 
+# An active Job's size is its configured parallelism, not its running pods. mixed runs one of its two parallel pods,
+# which tells the two apart; batch runs both.
+ACTIVE_JOBS = {"batch": NAMESPACE, "mixed": CHURN}
+
+
+def _size(oracle, entity):
+    if entity in ACTIVE_JOBS:
+        return _object(oracle, "jobs", entity, ACTIVE_JOBS[entity])["spec"]["parallelism"]
+    return len(_running(oracle.primary, entity))
+
+
 def test_current_size_series_match_running_pods(archive, oracle):
     for row in _ours(archive, "container/current_size.csv"):
-        expected = len(_running(oracle.primary, row["EntityName"]))
-        assert float(row["CurrentSize"]) == pytest.approx(expected), f"{row['EntityName']} at {row['MetricTime']}"
+        assert float(row["CurrentSize"]) == _size(oracle, row["EntityName"]), f"{row['EntityName']} at {row['MetricTime']}"
 
 
-# Bare pods have no size. An active Job reports its running pods; a Job that finished before the window
-# has no active samples, so its size is blank.
-@pytest.mark.parametrize("entity", CONTROLLERS + ["solo", "failed", "done"])
+def test_current_size_series_of_a_partly_finished_job(archive, oracle):
+    rows = _ours(archive, "container/current_size.csv", CHURN)
+    mixed = Csv(rows.path, rows.headers, rows.where(EntityName="mixed"))
+    assert_metric_grid(mixed, KEYS, [(CLUSTER, CHURN, "mixed", "Job", "mixed")], _grid(archive))
+    for row in mixed:
+        assert float(row["CurrentSize"]) == _size(oracle, "mixed"), f"mixed at {row['MetricTime']}"
+
+
+# Bare pods have no size. A Job that finished before the window has no active samples, so its size is blank.
+@pytest.mark.parametrize("entity", CONTROLLERS + ["solo", "failed", "done", "mixed"])
 def test_current_size_attribute(archive, oracle, entity):
-    expected = "" if entity in ("solo", "failed", "done") else str(len(_running(oracle.primary, entity)))
-    rows = _ours(archive, "container/attributes.csv").where(EntityName=entity)
+    expected = "" if entity in ("solo", "failed", "done") else str(_size(oracle, entity))
+    rows = _ours(archive, "container/attributes.csv", ACTIVE_JOBS.get(entity, NAMESPACE)).where(EntityName=entity)
     assert rows
     for row in rows:
         assert row["CurrentSize"] == expected, f"{entity}/{row['ContainerName']}"

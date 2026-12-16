@@ -16,6 +16,9 @@ from harness.command import HarnessError, http_json, port_forward, stop_process,
 from harness.spec import PrometheusSpec
 
 PROMETHEUS_PORT = 19090
+SCRAPE_INTERVAL = 20  # seconds, the chart's scrape interval for every job
+# increase() windows in the collector: the 60 s sample plus one scrape of padding, by design
+EVENT_WINDOW = 60 + SCRAPE_INTERVAL
 BASE = f"http://127.0.0.1:{PROMETHEUS_PORT}"
 
 

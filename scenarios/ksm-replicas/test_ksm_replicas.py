@@ -89,7 +89,7 @@ SCENARIO = ScenarioSpec(
     ),
     forwarder=ForwarderSpec(
         window_seconds=180,
-        collection=Collection(interval="minutes", interval_size=1, history=1, sample_rate=1),
+        collection=Collection(interval="minutes", interval_size=1, sample_rate=1),
     ),
     resources=["workload.yaml"],
     lifecycle=[

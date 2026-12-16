@@ -27,7 +27,7 @@ Code: [`test_gpu_telemetry_fixtures.py`](../../scenarios/gpu-telemetry-fixtures/
 | Cluster | 1 control plane (`stack-e2e-system=system`, runs the stack) + 1 worker in node group `gtf-workers` (`topology.kubex.ai/node-group`) with labels `nvidia.com/gpu.present` and `nvidia.com/gpu.sharing-strategy=time-slicing`. No extended resource. |
 | Workloads | `gtf-workload`, both pinned to the worker: StatefulSet `trainer` (1 replica, container `train`) and `infer` (2 replicas, container `serve`). Neither requests a GPU. |
 | Fixtures | `gpu-process-exporter`: `kubex_gpu_container_*` series for `SHARES`. `trainer-0` holds two whole GPUs with different values and is a plain scrape. `infer-0` and `infer-1` hold half a GPU each (KAI scheduler) with different values and are labelled with `exported_*`. `dcgm-exporter`: one GPU (`DCGM`) with values that conflict with infer-0's, with no `Hostname` label. |
-| Collector settings | `Collection(interval="minutes", interval_size=1, history=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter, the chart's GPU process exporter, Beyla, node labeler and the ephemeral-storage exporter are disabled. |
+| Collector settings | `Collection(interval="minutes", interval_size=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter, the chart's GPU process exporter, Beyla, node labeler and the ephemeral-storage exporter are disabled. |
 | Window | 240 s (`rate(...[1m20s])` in a subquery needs samples from three minutes back) |
 | Readiness gates | `kubex-exported` (2), `kubex-gpus` (4), `dcgm` (1), `pods-running` (3), `owners` (3), `sharing-label` (1) |
 | Snapshots | nodes and pods only |

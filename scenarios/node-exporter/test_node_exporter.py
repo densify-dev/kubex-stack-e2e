@@ -14,6 +14,7 @@ import statistics
 import pytest
 
 from harness.archive import assert_metric_grid, expected_timestamps
+from harness.prometheus import EVENT_WINDOW
 from harness.universal import *  # noqa: F403 - collected as this scenario's tests
 from harness.oracle import quantity
 from harness.spec import (
@@ -114,8 +115,6 @@ def _node_exporter_series():
 RATE = {"rel": 1e-2}
 EXACT = {"rel": 0, "abs": 1e-6}
 COUNT = {"rel": 0, "abs": 0}
-SCRAPE_INTERVAL = 20  # seconds, the chart's scrape interval for every job
-EVENT_WINDOW = 60 + SCRAPE_INTERVAL  # the 60s sample plus the collector's one-scrape padding
 
 
 def _count(rate):
@@ -228,7 +227,7 @@ SCENARIO = ScenarioSpec(
     forwarder=ForwarderSpec(
         # the collector queries increase(...[1m20s]), which needs samples from 80s before the first grid point
         window_seconds=240,
-        collection=Collection(interval="minutes", interval_size=1, history=1, sample_rate=1),
+        collection=Collection(interval="minutes", interval_size=1, sample_rate=1),
     ),
     files=BASE_FILES | frozenset(EXPORTER_FILES),
 )

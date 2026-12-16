@@ -26,7 +26,7 @@ Code: [`test_cadvisor.py`](../../scenarios/cadvisor/test_cadvisor.py), [`workloa
 | Cluster | 1 control plane (`stack-e2e-system=system`, runs the stack) + 1 worker in node group `cad-workers` (`topology.kubex.ai/node-group`). |
 | Workloads | `cadvisor-workload`: `burst` (StatefulSet, 2 replicas, containers `app` and `sidecar`) and `solo` (bare Pod, container `app`). Pods are unpinned and run on the worker. |
 | Fixtures | `cadvisor-fixture`: stands in for the kubelet cAdvisor scrape. Prometheus scrapes it under the job name `kubernetes-nodes-cadvisor`, and the real job is disabled. Series are keyed by pod and container from `USAGE`. |
-| Collector settings | `Collection(interval="minutes", interval_size=1, history=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter, Beyla, GPU process exporter, node labeler and the ephemeral-storage exporter are disabled. |
+| Collector settings | `Collection(interval="minutes", interval_size=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter, Beyla, GPU process exporter, node labeler and the ephemeral-storage exporter are disabled. |
 | Window | 240 s, because the collector queries `increase(...[1m20s])`, which needs samples from 80 s before the first grid point |
 | Readiness gates | `fixture-cpu` (8 series: 5 containers + 3 pod cgroups), `fixture-custom` (5), `pods-running` (3), `burst-owner` (2) |
 | Snapshots | nodes and pods only |

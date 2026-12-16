@@ -21,7 +21,7 @@ Code: [`test_nodegroup_labels.py`](../../scenarios/nodegroup-labels/test_nodegro
 | Cluster | 1 control plane (`stack-e2e-system=system`, runs the stack, no group label) + 2 workers, both labelled `topology.kubex.ai/node-group=mvp-workers`. |
 | Workloads | none beyond the stack |
 | Fixtures | `pod-ip-node-exporter-1` and `-2`: node exporter series for `worker` and `worker2` (CPU, memory), each pod pinned to its worker. Series carry no `node` label. An extra Prometheus scrape job `pod-ip-node-exporter` (pod role, namespace `kubex`) scrapes them. |
-| Collector settings | `Collection(interval="minutes", interval_size=1, history=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. The chart's node exporter, GPU process exporter, Beyla, node labeler and the ephemeral-storage exporter are disabled. |
+| Collector settings | `Collection(interval="minutes", interval_size=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. The chart's node exporter, GPU process exporter, Beyla, node labeler and the ephemeral-storage exporter are disabled. |
 | Window | 180 s |
 | Readiness gates | `exporter-without-node` (2), `exporter-pods` (2), `mvp-worker-labels` (2), `node-allocatable-resources` (2) |
 | Snapshots | nodes and pods only |

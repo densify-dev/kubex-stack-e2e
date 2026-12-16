@@ -21,7 +21,7 @@ Code: [`test_ksm_replicas.py`](../../scenarios/ksm-replicas/test_ksm_replicas.py
 | Cluster | 1 control plane (`stack-e2e-system=system`, runs the stack) + 1 worker in node group `ksmr-workers` (`topology.kubex.ai/node-group`). The chart's `kube-state-metrics` is set to `replicas: 2`. |
 | Workloads | `ksmr-workload` with quota `ksmr-quota` (hard `requests.cpu: 1`, no other key): Deployment `web` (container `app`, 250m CPU request) and Job `done` (container `work`, 125m request, exits 0 before the window). Both are pinned to the worker. |
 | Fixtures | none |
-| Collector settings | `Collection(interval="minutes", interval_size=1, history=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter, GPU process exporter, Beyla, node labeler and the ephemeral-storage exporter are disabled. |
+| Collector settings | `Collection(interval="minutes", interval_size=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter, GPU process exporter, Beyla, node labeler and the ephemeral-storage exporter are disabled. |
 | Window | 180 s |
 | Readiness gates | `ksm-twice` (2 nodes each seen by both replicas), `done-succeeded`, `quota-used` (`requests.cpu` equals `QUOTA_USED_CPU`). Lifecycle waits for `web` to be available and `done` to complete. |
 | Snapshots | `resourcequotas` |

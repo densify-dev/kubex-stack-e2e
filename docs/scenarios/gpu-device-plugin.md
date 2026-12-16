@@ -26,7 +26,7 @@ Code: [`test_gpu_device_plugin.py`](../../scenarios/gpu-device-plugin/test_gpu_d
 | Cluster | 1 control plane (`stack-e2e-system=system`, runs the stack) + 3 workers, all in node group `gdp-workers` (`topology.kubex.ai/node-group`). Worker 1: GFD labels of a 4-GPU A100 node (`W1_GPU_LABELS`), `nvidia.com/gpu=4`. Worker 2: GKE label `cloud.google.com/gke-accelerator`, `nvidia.com/gpu=1`. Worker 3: one A100 time-sliced four ways (`W3_GPU_LABELS`), `nvidia.com/gpu=4`. |
 | Workloads | `gdp-workload`, both pinned to worker 1: StatefulSet `trainer` (1 replica, container `train`, 2 GPUs) and `infer` (2 replicas, container `serve`, 1 GPU each). |
 | Fixtures | `dcgm-exporter`: six GPUs from `GPUS` (four on worker 1, one each on workers 2 and 3). Worker 1's GPUs bind to `trainer-0/train` (0, 1), `infer-0/serve` (2) and `infer-1/serve` (3) with different utilization, memory and power. The service name puts it under the chart's DCGM scrape rule. |
-| Collector settings | `Collection(interval="minutes", interval_size=1, history=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter, GPU process exporter, Beyla, node labeler and the ephemeral-storage exporter are disabled. |
+| Collector settings | `Collection(interval="minutes", interval_size=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter, GPU process exporter, Beyla, node labeler and the ephemeral-storage exporter are disabled. |
 | Window | 180 s (gauges only, so `avg_over_time` needs samples from two minutes back) |
 | Readiness gates | `gpu-allocatable` (3), `pods-running` (3), `owners` (3), `dcgm-gpus` (6) |
 | Snapshots | nodes and pods only |
