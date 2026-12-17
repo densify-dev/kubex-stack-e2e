@@ -1,6 +1,6 @@
 # ksm-replicas
 
-Proves the collector reports one value per container, quota and node, each taint and HPA target metric once, and the preferred pod quota key, when two kube-state-metrics replicas hold duplicate series.
+Proves the collector reports one value per container, quota and node, each taint and HPA target metric once (two targets on different containers both kept), and the preferred pod quota key, when two kube-state-metrics replicas hold duplicate series.
 Read this to find what a duplicate-series failure means or to add a metric that a replica pair could double.
 
 Code: [`test_ksm_replicas.py`](../../scenarios/ksm-replicas/test_ksm_replicas.py), [`workload.yaml`](../../scenarios/ksm-replicas/workload.yaml)
@@ -13,7 +13,8 @@ Code: [`test_ksm_replicas.py`](../../scenarios/ksm-replicas/test_ksm_replicas.py
 - Power state is correct when the duplicates cover a running container and a terminated one.
 - Node request totals stay correct, and the node reservation percent does not divide by allocatable
   that was summed over both scrape targets.
-- `NodeTaints` lists each taint once, and an HPA's target metrics are listed once each.
+- `NodeTaints` lists each taint once, and an HPA's target metrics are listed once each. Two
+  `ContainerResource` targets with the same metric and type on different containers are both listed.
 - Pod quotas: `pods` is preferred over `count/pods`, within a quota and across the namespace's quotas, even
   when `count/pods` is tighter. Kubernetes counts the finished `done` pod under `count/pods` only, so the
   two keys report different usage.
@@ -23,11 +24,11 @@ Code: [`test_ksm_replicas.py`](../../scenarios/ksm-replicas/test_ksm_replicas.py
 | Item | Value |
 | --- | --- |
 | Cluster | 1 control plane (`stack-e2e-system=system`, runs the stack) + 1 worker in node group `ksmr-workers` (`topology.kubex.ai/node-group`) with two `PreferNoSchedule` taints (`W1_TAINTS`, one with a value). The chart's `kube-state-metrics` is set to `replicas: 2`. |
-| Workloads | `ksmr-workload` with quotas `ksmr-quota` (hard `requests.cpu: 1` only), `ksmr-count` (`count/pods: 6`) and `ksmr-pods` (`pods: 10`, `count/pods: 4`): Deployment `web` (container `app`, 250m CPU request), Job `done` (container `work`, 125m request, exits 0 before the window), both pinned to the worker, and HPA `web-hpa` on `web` (CPU utilization 50, memory average 64Mi, min = max = 1). |
+| Workloads | `ksmr-workload` with quotas `ksmr-quota` (hard `requests.cpu: 1` only), `ksmr-count` (`count/pods: 6`) and `ksmr-pods` (`pods: 10`, `count/pods: 4`): Deployment `web` (container `app`, 250m CPU request), Job `done` (container `work`, 125m request, exits 0 before the window), both pinned to the worker, and HPA `web-hpa` on `web` (CPU utilization 50, memory average 64Mi, min = max = 1). `ksmr-duo` (no quotas): Deployment `duo` (containers `main` and `sidecar`, 10m CPU request each, pinned to the worker) and HPA `duo-hpa` with two `ContainerResource` CPU utilization targets, `main` 40 and `sidecar` 90 (min = max = 1). |
 | Fixtures | none |
 | Collector settings | `Collection(interval="minutes", interval_size=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter, GPU process exporter, Beyla, node labeler and the ephemeral-storage exporter are disabled. |
 | Window | 180 s |
-| Readiness gates | `ksm-twice` (2 nodes each seen by both replicas), `done-succeeded`, `quota-used` (`requests.cpu` equals `QUOTA_USED_CPU`), `quota-used-pods` (`PODS_USED`), `quota-used-count-pods` (`COUNT_PODS_USED` in both pod quotas), `worker-taints-twice` (each worker taint from both replicas), `hpa-targets-twice` (each target metric from both replicas). Lifecycle waits for `web` to be available and `done` to complete. |
+| Readiness gates | `ksm-twice` (2 nodes each seen by both replicas), `done-succeeded`, `quota-used` (`requests.cpu` equals `QUOTA_USED_CPU`), `quota-used-pods` (`PODS_USED`), `quota-used-count-pods` (`COUNT_PODS_USED` in both pod quotas), `worker-taints-twice` (each worker taint from both replicas), `hpa-targets-twice` (each `web-hpa` target metric from both replicas), `duo-targets-twice` (each `duo-hpa` container target from both replicas). Lifecycle waits for `web` and `duo` to be available and `done` to complete. |
 | Snapshots | `resourcequotas` |
 
 ```mermaid
@@ -40,6 +41,7 @@ flowchart LR
   subgraph W1["worker (ksmr-workers)"]
     A["web (Running)"]
     B["done (Succeeded)"]
+    C["duo (Running, ksmr-duo)"]
   end
   W1 --> K1
   W1 --> K2
@@ -86,10 +88,13 @@ rq/pods.csv,ksmr-pods / ksmr-count,PodsLimits,1 / 2
 container/attributes.csv,web and done,NamespacePodsLimit,10
 node/attributes.csv,worker,NodeTaints,stack-e2e.kubex.ai/ksmr=dup:PreferNoSchedule|stack-e2e.kubex.ai/spare:PreferNoSchedule
 container/attributes.csv,web/app,HpaTargetMetrics,cpu|utilization|50.000###memory|average|67108864.000
+container/attributes.csv,duo/main and duo/sidecar,HpaTargetMetricName / HpaTargetMetrics,cpu / cpu|utilization|40.000###cpu|utilization|90.000
 ```
 
 The namespace limit is 10, the only `pods` value, though both `count/pods` limits are tighter. Taints and
 target metrics have no defined order, so they compare as sorted lists and multisets: a repeat fails.
+The target format has no container field, so `duo-hpa`'s two targets differ only in value, and a collector
+that keys targets by metric and type alone drops one.
 
 ## Truth sources
 
@@ -98,6 +103,7 @@ target metrics have no defined order, so they compare as sorted lists and multis
 | Kubernetes snapshots (`run.snapshots`, `oracle.primary`) | `web` and `done` pod specs and phases, kube-state-metrics pods running, quota `status.used` and `status.hard`, node `spec.taints` |
 | Oracle (`oracle.requests` / `reservation_percent`, `cpu`) | Worker CPU request and reservation percent |
 | `HPA_TARGETS` | `web-hpa` target metrics as `workload.yaml` declares them |
+| `DUO_TARGETS` | `duo-hpa` CPU utilization target per container as `workload.yaml` declares them |
 
 ## Tests
 
@@ -116,6 +122,7 @@ target metrics have no defined order, so they compare as sorted lists and multis
 | `test_power_state` | `Running` for `web`, `Terminated` for `done`, one row each | snapshot | Duplicate series corrupt the power state |
 | `test_namespace_pods_limit` | `NamespacePodsLimit` of both containers is the tightest `pods` over the namespace's quotas, else the tightest `count/pods` | snapshot | `count/pods` wins over `pods` |
 | `test_hpa_target_metrics_are_listed_once` | `web/app` has `HpaName` `web-hpa`, and `HpaTargetMetricName` and `HpaTargetMetrics` equal `HPA_TARGETS` as multisets | `HPA_TARGETS` | The second replica repeats a target metric, or the HPA is lost |
+| `test_hpa_targets_on_different_containers_are_all_listed` | `duo/main` and `duo/sidecar` each have `HpaName` `duo-hpa`, `HpaTargetMetricName` `cpu`, and `HpaTargetMetrics` equal to `DUO_TARGETS` as a multiset | `DUO_TARGETS` | Targets that differ only in their container collapse into one |
 
 ### rq/
 

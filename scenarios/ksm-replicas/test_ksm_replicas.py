@@ -3,7 +3,7 @@
 kube-state-metrics runs two replicas, as an HA install does. Each serves every object, so Prometheus holds two
 copies of every kube-state-metrics series that differ only in `instance`. Each container, quota and node must
 still be reported once: a container's requests, its power state, a quota's usage, a node's reservation and
-taints, and an HPA's target metrics. Pod quotas under `pods` and `count/pods` check which key the collector
+taints, and an HPA's target metrics. Two targets that differ only in their container must both be kept. Pod quotas under `pods` and `count/pods` check which key the collector
 prefers.
 """
 
@@ -54,6 +54,8 @@ POD_QUOTAS = ("ksmr-count", "ksmr-pods")  # the quotas with a pod key, from work
 MIB = 2**20
 # web-hpa's target metrics as workload.yaml declares them and kube-state-metrics exports them (percent, bytes)
 HPA_TARGETS = {("cpu", "utilization"): 50, ("memory", "average"): 64 * MIB}
+# duo-hpa's ContainerResource CPU utilization targets (percent) per container, as workload.yaml declares them
+DUO_NAMESPACE, DUO_TARGETS = "ksmr-duo", {"main": 40, "sidecar": 90}
 # only the keys the quotas set produce files (rq/rq.go:221-243); one HPA file per spec field and target metric type
 RQ_FILES = ("rq/attributes.csv", "rq/config.csv", "rq/cpu_requests.csv", "rq/pods.csv")
 HPA_FILES = tuple(
@@ -125,6 +127,12 @@ SCENARIO = ScenarioSpec(
                 f'count by (metric_name) (kube_horizontalpodautoscaler_spec_target_metric{{namespace="{NAMESPACE}"}}) == 2',
                 min_results=len(HPA_TARGETS),
             ),
+            # duo-hpa's two targets share metric and type, so only the container label separates them
+            PrometheusQuery(
+                "duo-targets-twice",
+                f'count by (container) (kube_horizontalpodautoscaler_spec_target_metric{{namespace="{DUO_NAMESPACE}",horizontalpodautoscaler="duo-hpa"}}) == 2',
+                min_results=len(DUO_TARGETS),
+            ),
         ],
     ),
     forwarder=ForwarderSpec(
@@ -134,6 +142,7 @@ SCENARIO = ScenarioSpec(
     resources=["workload.yaml"],
     lifecycle=[
         Wait(kind="deployment", name="web", namespace=NAMESPACE),
+        Wait(kind="deployment", name="duo", namespace=DUO_NAMESPACE),
         Wait(kind="job", name="done", namespace=NAMESPACE, condition="Complete"),
     ],
     snapshot_resources=("resourcequotas",),
@@ -310,4 +319,18 @@ def test_hpa_target_metrics_are_listed_once(archive):
     assert Counter(row["HpaTargetMetricName"].split("###")) == Counter(metric for metric, _ in HPA_TARGETS), where
     assert Counter(row["HpaTargetMetrics"].split("###")) == Counter(
         f"{metric}|{kind}|{value:.3f}" for (metric, kind), value in HPA_TARGETS.items()
+    ), where
+
+
+@pytest.mark.parametrize("container", DUO_TARGETS)
+def test_hpa_targets_on_different_containers_are_all_listed(archive, container):
+    """The target format has no container field, so the two entries differ only in value. The collector lists each
+    metric name once, and every container row of duo carries the whole HPA."""
+
+    row = archive.csv("container/attributes.csv").one(Namespace=DUO_NAMESPACE, EntityName="duo", ContainerName=container)
+    where = f"container/attributes.csv duo/{container}"
+    assert row["HpaName"] == "duo-hpa", where
+    assert row["HpaTargetMetricName"] == "cpu", where
+    assert Counter(row["HpaTargetMetrics"].split("###")) == Counter(
+        f"cpu|utilization|{value:.3f}" for value in DUO_TARGETS.values()
     ), where

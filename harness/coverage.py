@@ -66,7 +66,11 @@ _CONTAINER_ATTRIBUTES = {
     "HpaLabels": _t(_HPA + "test_hpa_attributes_on_target_containers"),
     **dict.fromkeys(
         ("HpaTargetMetricName", "HpaTargetMetrics"),
-        _t(_HPA + "test_hpa_attributes_on_target_containers", _KR + "test_hpa_target_metrics_are_listed_once"),
+        _t(
+            _HPA + "test_hpa_attributes_on_target_containers",
+            _KR + "test_hpa_target_metrics_are_listed_once",
+            _KR + "test_hpa_targets_on_different_containers_are_all_listed",
+        ),
     ),
     **dict.fromkeys(
         ("HpaTargetMetricType", "HpaTargetMetricValue"),

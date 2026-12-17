@@ -67,3 +67,43 @@ spec:
       resource: {name: cpu, target: {type: Utilization, averageUtilization: 50}}
     - type: Resource
       resource: {name: memory, target: {type: AverageValue, averageValue: 64Mi}}
+---
+# Own namespace, so the ksmr-workload quotas and its HPA gate stay as they are.
+apiVersion: v1
+kind: Namespace
+metadata: {name: ksmr-duo}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: duo, namespace: ksmr-duo}
+spec:
+  replicas: 1
+  selector: {matchLabels: {stack-e2e.kubex.ai/entity: duo}}
+  template:
+    metadata: {labels: {stack-e2e.kubex.ai/entity: duo}}
+    spec:
+      nodeSelector: {kubernetes.io/hostname: kubex-e2e-ksm-replicas-worker}
+      containers:
+        - name: main
+          image: registry.k8s.io/pause:3.9
+          imagePullPolicy: IfNotPresent
+          resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {cpu: 50m, memory: 32Mi}}
+        - name: sidecar
+          image: registry.k8s.io/pause:3.9
+          imagePullPolicy: IfNotPresent
+          resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {cpu: 50m, memory: 32Mi}}
+---
+# Two targets with the same metric and type on different containers; kube-state-metrics tells them apart by its
+# container label. min and max hold duo at one replica.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: duo-hpa, namespace: ksmr-duo}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: duo}
+  minReplicas: 1
+  maxReplicas: 1
+  metrics:
+    - type: ContainerResource
+      containerResource: {name: cpu, container: main, target: {type: Utilization, averageUtilization: 40}}
+    - type: ContainerResource
+      containerResource: {name: cpu, container: sidecar, target: {type: Utilization, averageUtilization: 90}}
