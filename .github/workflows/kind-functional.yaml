@@ -88,6 +88,7 @@ jobs:
           version="$(sed -n 's/^chart_version=//p' <<<"${resolved}")"
           image="${COLLECTOR_OVERRIDE:-$(sed -n 's/^collector_image=//p' <<<"${resolved}")}"
           digest="$(docker buildx imagetools inspect "${image}" --format '{{json .Manifest.Digest}}' | tr -d '"')"
+          [[ "${digest}" == sha256:* ]]  # an empty or null digest fails here too
           echo "chart_version=${version}" >> "${GITHUB_OUTPUT}"
           # name:tag@digest: the tag stays for people, the digest decides what runs.
           echo "collector_image=${image%@*}@${digest}" >> "${GITHUB_OUTPUT}"
