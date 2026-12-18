@@ -7,7 +7,7 @@ with different values, and are labelled the way a namespace-enforcing scrape (fo
 user-workload monitoring) rewrites an exporter's series: the workload identity sits in
 `exported_namespace/pod/container`, and `namespace/pod/container` name the exporter. A DCGM fixture also runs,
 with conflicting values for infer-0's GPU; the collector must take container data from
-the Kubex exporter (internal/node/node.go:510-531). The DCGM fixture exports no `Hostname`, as dcgm-exporter
+the Kubex exporter (common.GetGpuExporterType). The DCGM fixture exports no `Hostname`, as dcgm-exporter
 does with `--no-hostname`, so the node and node group DCGM files must take their node from the scrape's `node` label.
 
 There is no `nvidia.com/gpu` request and no extended resource: on this path the collector reads container GPU
@@ -46,7 +46,7 @@ _SYSTEM_NODE = {"stack-e2e-system": "system"}
 _CONTROL_PLANE_TOLERATION = [
     {"key": "node-role.kubernetes.io/control-plane", "operator": "Exists", "effect": "NoSchedule"}
 ]
-# Without the present label the sharing strategy is never read (node/gpu.go:79-80)
+# Without the present label the sharing strategy is never read (node applyGpuLabels)
 CLUSTER_SPEC = ClusterSpec(
     control_planes=[Node(labels=_SYSTEM_NODE)],
     workers=[
@@ -205,15 +205,17 @@ GPU_FILES = (
     "container/gpu_request.csv",
     *(f"container/{stem}_{agg}_workload.csv" for stem in ("gpu_utilization", "gpu_utilization_gpus", "gpu_mem_utilization", "gpu_mem_used") for agg in ("avg", "max")),
     "node/gpu_utilization_avg.csv",
+    "node/gpu_utilization_gpus_avg.csv",
     "node/gpu_mem_utilization_avg.csv",
     "node/gpu_mem_used_avg.csv",
     "node/gpu_power_usage_avg.csv",
     "node_group/gpu_utilization_avg.csv",
+    "node_group/gpu_utilization_gpus_avg.csv",
     "node_group/gpu_mem_utilization_avg.csv",
     "node_group/gpu_mem_used_avg.csv",
     "node_group/gpu_power_usage_avg.csv",
 )
-assert len(GPU_FILES) == 18
+assert len(GPU_FILES) == 20
 
 SCENARIO = ScenarioSpec(
     name=NAME,
@@ -268,7 +270,7 @@ SCENARIO = ScenarioSpec(
     forwarder=ForwarderSpec(
         # rate(...[1m20s]) inside a [1m:20s] subquery at AuditTime-60s needs samples from AuditTime-180s
         window_seconds=240,
-        collection=Collection(interval="minutes", interval_size=1, history=1, sample_rate=1),
+        collection=Collection(interval="minutes", interval_size=1, sample_rate=1),
     ),
     # No lifecycle Wait: the StatefulSet pods may not exist yet when kubectl wait runs; the queries wait instead.
     files=BASE_FILES | frozenset(GPU_FILES),
@@ -307,7 +309,7 @@ def _rows(table, target):
 
 @pytest.mark.parametrize("target", TARGETS, ids=TARGET_IDS)
 def test_container_gpu_attributes(archive, oracle, target):
-    """The fraction of a GPU is in the float column; the integer column is int(0.5)=0 (container/output.go:144-157).
+    """The fraction of a GPU is in the float column; the integer column is int(0.5)=0 (container writeAttrs).
     The sharing strategy is the KAI scheduler's, or else the node's."""
 
     expected = {c: "" for c in GPU_COLUMNS}
@@ -329,7 +331,7 @@ def test_container_gpu_attributes(archive, oracle, target):
 @pytest.mark.parametrize("target", TARGETS, ids=TARGET_IDS)
 def test_container_gpu_memory_total(archive, target):
     """Kubex is the cluster's container exporter, so the memory total is the sum of the container's GPUs there,
-    averaged over the owner's replicas with integer division (container/output.go:61-64)."""
+    averaged over the owner's replicas with integer division (container writeConf)."""
 
     totals = [] if target == "others" else [len(share.gpus) * GPU_MEMORY // MIB for share in INSTANCES[target]]
     expected = "" if target == "others" else str(sum(totals) // len(totals))
@@ -372,8 +374,10 @@ def test_kubex_workloads_match_the_fixture(archive, path):
 
 # --- node/ and node_group/: DCGM without a Hostname ------------------------------
 
-DCGM_NODE = {  # one GPU on W1, so its node average and sum are its own values (node/node.go:218-228)
+DCGM_NODE = {  # one GPU on W1, so its node average and sum are its own values (the DCGM queries in node.Metrics)
     "gpu_utilization": DCGM["util"],
+    # GPUs busy: utilization times the one physical GPU. The node advertises no nvidia.com/gpu allocatable.
+    "gpu_utilization_gpus": DCGM["util"] / 100,
     "gpu_mem_utilization": 100 * DCGM["used"] / DCGM_FB_TOTAL,
     "gpu_mem_used": DCGM["used"],
     "gpu_power_usage": DCGM["power"],

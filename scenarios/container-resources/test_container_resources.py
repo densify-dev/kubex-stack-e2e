@@ -1,6 +1,6 @@
 """Container requests, limits and attributes, namespace quotas and resource quota files.
 
-One namespace with a ResourceQuota holds every kind of owner the collector resolves (Deployment,
+One namespace with two ResourceQuotas holds every kind of owner the collector resolves (Deployment,
 StatefulSet, DaemonSet, Job, CronJob and bare Pods), a native sidecar and a standard init container,
 a pod that restarted once, and a completed Job and a failed Pod that stay in the API. Every expected
 value comes from what Kubernetes reports about those objects (pod specs, owner objects, quota status),
@@ -11,6 +11,7 @@ chart's JVM job, stands in for a JMX-exporter JVM that Beyla also surveys.
 from __future__ import annotations
 
 import json
+from collections import Counter
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -80,7 +81,12 @@ def _query(name, query, n):
     return PrometheusQuery(name, query, min_results=n)
 
 
-# status.used of cr-quota once every pod is admitted and the completed and failed pods have released theirs, as
+# The quota keys each quota in cr-workload sets, as workload.yaml declares them
+QUOTAS = {
+    "cr-quota": ("cpu", "requests.cpu", "limits.cpu", "requests.memory", "limits.memory", "pods"),
+    "cr-tight": ("cpu", "requests.cpu", "limits.cpu"),
+}
+# status.used of every quota once every pod is admitted and the completed and failed pods have released theirs, as
 # kube-state-metrics exports it: CPU in cores, memory in bytes, pods as a count
 MIB = 2**20
 QUOTA_USED = {
@@ -193,7 +199,11 @@ SCENARIO = ScenarioSpec(
             _query("crash-restarted", f'kube_pod_container_status_restarts_total{{namespace="{CHURN}",pod="crash"}} >= 1', 1),
             # the quota has finished accounting: every used quantity holds its final value (the first snapshot must not see less)
             *(
-                _query(f"quota-used-{key}", f'abs(kube_resourcequota{{namespace="{NAMESPACE}",type="used",resource="{key}"}} - {value}) < 1e-6', 1)
+                _query(
+                    f"quota-used-{key}",
+                    f'abs(max by (resourcequota) (kube_resourcequota{{namespace="{NAMESPACE}",type="used",resource="{key}"}}) - {value}) < 1e-6',
+                    sum(key in keys for keys in QUOTAS.values()),
+                )
                 for key, value in QUOTA_USED.items()
             ),
             _query("survey", f'survey_info{{k8s_namespace_name="{NAMESPACE}"}}', 2),
@@ -206,7 +216,7 @@ SCENARIO = ScenarioSpec(
     ),
     forwarder=ForwarderSpec(
         window_seconds=240,
-        collection=Collection(interval="minutes", interval_size=3, history=1, sample_rate=1),
+        collection=Collection(interval="minutes", interval_size=3, sample_rate=1),
     ),
     resources=["workload.yaml"],
     lifecycle=[
@@ -279,12 +289,12 @@ def _statuses(pod, container):
     return [s for s in status.get("containerStatuses", []) + status.get("initContainerStatuses", []) if s["name"] == container]
 
 
-def _object(oracle, resource, name):
+def _object(oracle, resource, name, namespace=NAMESPACE):
     return next(
         item
         for item in oracle.primary.objects[resource]
         if item["metadata"]["name"] == name
-        and (resource == "namespaces" or item["metadata"].get("namespace") == NAMESPACE)
+        and (resource == "namespaces" or item["metadata"].get("namespace") == namespace)
     )
 
 
@@ -295,11 +305,11 @@ def _owner(oracle, entity):
     return _pods(oracle.primary, entity)[0] if kind == "Pod" else _object(oracle, OWNER_RESOURCE[kind], entity)
 
 
-def _quota(oracle, snapshot=None):
+def _quota(oracle, name="cr-quota", snapshot=None):
     return next(
         q
         for q in (snapshot or oracle.primary).objects["resourcequotas"]
-        if q["metadata"]["namespace"] == NAMESPACE and q["metadata"]["name"] == "cr-quota"
+        if q["metadata"]["namespace"] == NAMESPACE and q["metadata"]["name"] == name
     )
 
 
@@ -309,7 +319,7 @@ def _mcores(value, where):
 
 
 def _mib(value, where):
-    """The collector floors MiB (common/value.go:27-29)."""
+    """The collector floors MiB (common.IntMiB)."""
 
     return int(quantity(value, where)) // MIB
 
@@ -369,7 +379,7 @@ def test_workload_is_steady_through_the_window(run):
             )
             for entity in ENTITY_TYPES
         }
-        return pods, _quota(run.oracle, snapshot)["status"]["used"]
+        return pods, {name: _quota(run.oracle, name, snapshot)["status"]["used"] for name in QUOTAS}
 
     first = state(run.snapshots[0])
     for snapshot in run.snapshots[1:]:
@@ -377,13 +387,13 @@ def test_workload_is_steady_through_the_window(run):
 
 
 def test_quota_status_reports_cpu_under_both_keys(oracle):
-    """The rq CPU request series sums the cpu and requests.cpu keys (rq/rq.go:224), which is only right if
-    Kubernetes reports one quantity under both."""
+    """The rq CPU request series reads used requests.cpu, else cpu (common.QuotaUsageQuery), and the CpuRequest
+    attribute keeps whichever of the two the collector reads last (rq.getExistingQuotas). Both are only right if
+    Kubernetes reports one used quantity under both keys."""
 
-    status = _quota(oracle)["status"]
-    for field in ("hard", "used"):
-        values = status[field]
-        assert quantity(values["cpu"], f"{field} cpu") == quantity(values["requests.cpu"], f"{field} requests.cpu")
+    for name in QUOTAS:
+        used = _quota(oracle, name)["status"]["used"]
+        assert quantity(used["cpu"], f"{name} used cpu") == quantity(used["requests.cpu"], f"{name} used requests.cpu")
 
 
 # --- container/ ---------------------------------------------------------------
@@ -448,7 +458,7 @@ def test_request_and_limit_series_follow_the_grid(archive, path):
 
 
 # Series keep the raw value: mcores for CPU, MiB for memory. db's 1001m is 1001.000000 here (%f rounds
-# 1000.9999999999999) although its attribute is truncated to 1000.
+# 1000.9999999999999), and its attribute is rounded to 1001 (common.IntMCores).
 @pytest.mark.parametrize("path,column,kind,resource", SPEC_SERIES, ids=[case[0] for case in SPEC_SERIES])
 def test_request_and_limit_series_match_the_spec(archive, oracle, path, column, kind, resource):
     for row in _ours(archive, path):
@@ -469,17 +479,35 @@ def test_current_size_series_follow_the_grid(archive):
     assert_metric_grid(_ours(archive, "container/current_size.csv"), KEYS, identities, _grid(archive))
 
 
+# An active Job's size is its configured parallelism, not its running pods. mixed runs one of its two parallel pods,
+# which tells the two apart; batch runs both.
+ACTIVE_JOBS = {"batch": NAMESPACE, "mixed": CHURN}
+
+
+def _size(oracle, entity):
+    if entity in ACTIVE_JOBS:
+        return _object(oracle, "jobs", entity, ACTIVE_JOBS[entity])["spec"]["parallelism"]
+    return len(_running(oracle.primary, entity))
+
+
 def test_current_size_series_match_running_pods(archive, oracle):
     for row in _ours(archive, "container/current_size.csv"):
-        expected = len(_running(oracle.primary, row["EntityName"]))
-        assert float(row["CurrentSize"]) == pytest.approx(expected), f"{row['EntityName']} at {row['MetricTime']}"
+        assert float(row["CurrentSize"]) == _size(oracle, row["EntityName"]), f"{row['EntityName']} at {row['MetricTime']}"
 
 
-# Bare pods have no size. Jobs report their running pods, so a finished Job reports 0.
-@pytest.mark.parametrize("entity", CONTROLLERS + ["solo", "failed", "done"])
+def test_current_size_series_of_a_partly_finished_job(archive, oracle):
+    rows = _ours(archive, "container/current_size.csv", CHURN)
+    mixed = Csv(rows.path, rows.headers, rows.where(EntityName="mixed"))
+    assert_metric_grid(mixed, KEYS, [(CLUSTER, CHURN, "mixed", "Job", "mixed")], _grid(archive))
+    for row in mixed:
+        assert float(row["CurrentSize"]) == _size(oracle, "mixed"), f"mixed at {row['MetricTime']}"
+
+
+# Bare pods have no size. A Job that finished before the window has no active samples, so its size is blank.
+@pytest.mark.parametrize("entity", CONTROLLERS + ["solo", "failed", "done", "mixed"])
 def test_current_size_attribute(archive, oracle, entity):
-    expected = "" if entity in ("solo", "failed") else str(len(_running(oracle.primary, entity)))
-    rows = _ours(archive, "container/attributes.csv").where(EntityName=entity)
+    expected = "" if entity in ("solo", "failed", "done") else str(_size(oracle, entity))
+    rows = _ours(archive, "container/attributes.csv", ACTIVE_JOBS.get(entity, NAMESPACE)).where(EntityName=entity)
     assert rows
     for row in rows:
         assert row["CurrentSize"] == expected, f"{entity}/{row['ContainerName']}"
@@ -540,19 +568,51 @@ def test_container_labels_carry_the_image(archive, oracle, entity, container):
     assert label_map(row["ContainerLabels"])["image_spec"] == _spec(oracle, entity, container)["image"]
 
 
-NAMESPACE_QUOTA = {  # column: (quota key, conversion), read from status.hard
-    "NamespaceCpuRequest": ("requests.cpu", _mcores),
-    "NamespaceCpuLimit": ("limits.cpu", _mcores),
-    "NamespaceMemoryRequest": ("requests.memory", _mib),
-    "NamespaceMemoryLimit": ("limits.memory", _mib),
-    "NamespacePodsLimit": ("pods", _count),
+# Quota keys per resource, in order of preference: cpu and memory are aliases of their requests.* key, and pods
+# is preferred over count/pods. For status.hard the collector takes the tightest value of the first group any quota
+# sets, within one quota (rq.getExistingQuotas) and across a namespace's quotas (the namespace quota query in
+# container.Metrics).
+CPU_REQUEST, CPU_LIMIT = (("requests.cpu", "cpu"),), (("limits.cpu",),)
+MEMORY_REQUEST, MEMORY_LIMIT = (("requests.memory", "memory"),), (("limits.memory",),)
+PODS = (("pods",), ("count/pods",))
+
+
+def _tightest(amounts, groups, convert):
+    """The collector's value for ``groups`` over a list of status.hard or status.used maps; "" when none sets a key.
+
+    For status.hard the collector takes the minimum over a group's aliases. For status.used it keeps the alias it
+    reads last, which equals the minimum because Kubernetes reports one used quantity under both aliases
+    (test_quota_status_reports_cpu_under_both_keys)."""
+
+    for keys in groups:
+        if values := [convert(a[k], k) for a in amounts for k in keys if k in a]:
+            return str(min(values))
+    return ""
+
+
+NAMESPACE_QUOTA = {  # column: (key groups, conversion), read from status.hard of every quota
+    "NamespaceCpuRequest": (CPU_REQUEST, _mcores),
+    "NamespaceCpuLimit": (CPU_LIMIT, _mcores),
+    "NamespaceMemoryRequest": (MEMORY_REQUEST, _mib),
+    "NamespaceMemoryLimit": (MEMORY_LIMIT, _mib),
+    "NamespacePodsLimit": (PODS, _count),
 }
+
+
+def test_quotas_make_the_tightest_value_differ(oracle):
+    """cr-tight's cpu is below its requests.cpu and below cr-quota's, so neither the last key nor the last quota
+    gives the tightest value."""
+
+    tight, wide = (_quota(oracle, name)["status"]["hard"] for name in ("cr-tight", "cr-quota"))
+    assert quantity(tight["cpu"], "cr-tight cpu") < quantity(tight["requests.cpu"], "cr-tight requests.cpu")
+    assert quantity(tight["cpu"], "cr-tight cpu") < quantity(wide["requests.cpu"], "cr-quota requests.cpu")
+    assert quantity(tight["limits.cpu"], "cr-tight limits.cpu") < quantity(wide["limits.cpu"], "cr-quota limits.cpu")
 
 
 @pytest.mark.parametrize("column", NAMESPACE_QUOTA)
 def test_namespace_quota_columns(archive, oracle, column):
-    key, convert = NAMESPACE_QUOTA[column]
-    expected = str(convert(_quota(oracle)["status"]["hard"][key], f"hard {key}"))
+    groups, convert = NAMESPACE_QUOTA[column]
+    expected = _tightest([_quota(oracle, name)["status"]["hard"] for name in QUOTAS], groups, convert)
     rows = _ours(archive, "container/attributes.csv").rows
     assert rows
     for row in rows:
@@ -597,61 +657,75 @@ def test_container_config(archive, oracle, entity, container):
 
 @pytest.mark.parametrize("path", ["rq/config.csv", "rq/attributes.csv"])
 def test_quota_is_described_once(archive, path):
-    assert [(r["ClusterName"], r["Namespace"], r["RqName"]) for r in archive.csv(path)] == [(CLUSTER, NAMESPACE, "cr-quota")]
+    assert sorted((r["ClusterName"], r["Namespace"], r["RqName"]) for r in archive.csv(path)) == [
+        (CLUSTER, NAMESPACE, name) for name in sorted(QUOTAS)
+    ]
 
 
-def test_quota_description(archive, oracle):
-    row = archive.csv("rq/attributes.csv").one(Namespace=NAMESPACE, RqName="cr-quota")
-    quota = _quota(oracle)
+@pytest.mark.parametrize("name", QUOTAS)
+def test_quota_description(archive, oracle, name):
+    row = archive.csv("rq/attributes.csv").one(Namespace=NAMESPACE, RqName=name)
+    quota = _quota(oracle, name)
     assert (row["VirtualTechnology"], row["VirtualDomain"], row["VirtualDatacenter"]) == ("ResourceQuota", CLUSTER, NAMESPACE)
     assert datetime.fromisoformat(row["CreateTime"]) == datetime.fromisoformat(quota["metadata"]["creationTimestamp"])
     hard = quota["status"]["hard"]
-    assert set(filter(None, row["ResourceMetadata"].split("|"))) == {
+    assert Counter(filter(None, row["ResourceMetadata"].split("|"))) == Counter(
         f"{k}: {float(quantity(v, f'hard {k}')):.2f}" for k, v in hard.items()
-    }
+    )
 
 
-QUOTA_ATTRIBUTES = {  # column: (status field, quota key, conversion)
-    "CpuLimit": ("used", "limits.cpu", _mcores),
-    "CpuRequest": ("used", "requests.cpu", _mcores),
-    "MemoryLimit": ("used", "limits.memory", _mib),
-    "MemoryRequest": ("used", "requests.memory", _mib),
-    "CurrentSize": ("used", "pods", _count),
-    **{column: ("hard", key, convert) for column, (key, convert) in NAMESPACE_QUOTA.items()},
+QUOTA_ATTRIBUTES = {  # column: (status field, key groups, conversion); a quota without the key leaves it blank
+    "CpuLimit": ("used", CPU_LIMIT, _mcores),
+    "CpuRequest": ("used", CPU_REQUEST, _mcores),
+    "MemoryLimit": ("used", MEMORY_LIMIT, _mib),
+    "MemoryRequest": ("used", MEMORY_REQUEST, _mib),
+    "CurrentSize": ("used", PODS, _count),
+    **{column: ("hard", groups, convert) for column, (groups, convert) in NAMESPACE_QUOTA.items()},
 }
 
 
+@pytest.mark.parametrize("name", QUOTAS)
 @pytest.mark.parametrize("column", QUOTA_ATTRIBUTES)
-def test_quota_attributes(archive, oracle, column):
-    field, key, convert = QUOTA_ATTRIBUTES[column]
-    expected = str(convert(_quota(oracle)["status"][field][key], f"{field} {key}"))
-    assert archive.csv("rq/attributes.csv").one(Namespace=NAMESPACE, RqName="cr-quota")[column] == expected
+def test_quota_attributes(archive, oracle, column, name):
+    field, groups, convert = QUOTA_ATTRIBUTES[column]
+    expected = _tightest([_quota(oracle, name)["status"][field]], groups, convert)
+    assert archive.csv("rq/attributes.csv").one(Namespace=NAMESPACE, RqName=name)[column] == expected
 
 
-QUOTA_SERIES = [  # path, column, quota key, factor from Kubernetes' base unit
-    ("rq/cpu_limits.csv", "CpuLimits", "limits.cpu", 1000),
-    ("rq/cpu_requests.csv", "CpuRequests", "requests.cpu", 1000),
-    ("rq/mem_limits.csv", "MemLimits", "limits.memory", 1),
-    ("rq/mem_requests.csv", "MemRequests", "requests.memory", 1 / MIB),
-    ("rq/pods.csv", "PodsLimits", "pods", 1),
+QUOTA_SERIES = [  # path, column, key groups, factor from Kubernetes' base unit
+    ("rq/cpu_limits.csv", "CpuLimits", CPU_LIMIT, 1000),
+    ("rq/cpu_requests.csv", "CpuRequests", CPU_REQUEST, 1000),
+    ("rq/mem_limits.csv", "MemLimits", MEMORY_LIMIT, 1),
+    ("rq/mem_requests.csv", "MemRequests", MEMORY_REQUEST, 1 / MIB),
+    ("rq/pods.csv", "PodsLimits", PODS, 1),
 ]
 
 
-@pytest.mark.parametrize("path", [case[0] for case in QUOTA_SERIES])
-def test_quota_series_follow_the_grid(archive, path):
-    assert_metric_grid(archive.csv(path), ["ClusterName", "Namespace", "RqName"], [(CLUSTER, NAMESPACE, "cr-quota")], _grid(archive))
+def _used(oracle, name, groups):
+    """status.used of the first key group the quota sets (common.QuotaUsageQuery), None when it sets none."""
+
+    used = _quota(oracle, name)["status"]["used"]
+    return next((quantity(used[k], f"{name} used {k}") for keys in groups for k in keys if k in used), None)
 
 
-@pytest.mark.parametrize("path,column,key,factor", QUOTA_SERIES, ids=[case[0] for case in QUOTA_SERIES])
-def test_quota_series_match_status_used(archive, oracle, path, column, key, factor):
-    expected = float(quantity(_quota(oracle)["status"]["used"][key], f"cr-quota used {key}")) * factor
+@pytest.mark.parametrize("path,column,groups,factor", QUOTA_SERIES, ids=[case[0] for case in QUOTA_SERIES])
+def test_quota_series_follow_the_grid(archive, oracle, path, column, groups, factor):
+    """One identity per quota that sets the file's key: cr-tight has no memory or pods key."""
+
+    identities = [(CLUSTER, NAMESPACE, name) for name in QUOTAS if _used(oracle, name, groups) is not None]
+    assert_metric_grid(archive.csv(path), ["ClusterName", "Namespace", "RqName"], identities, _grid(archive))
+
+
+@pytest.mark.parametrize("path,column,groups,factor", QUOTA_SERIES, ids=[case[0] for case in QUOTA_SERIES])
+def test_quota_series_match_status_used(archive, oracle, path, column, groups, factor):
     for row in archive.csv(path):
-        assert float(row[column]) == pytest.approx(expected, abs=TOLERANCE), f"{path} at {row['MetricTime']}"
+        expected = float(_used(oracle, row["RqName"], groups)) * factor
+        assert float(row[column]) == pytest.approx(expected, abs=TOLERANCE), f"{path} {row['RqName']} at {row['MetricTime']}"
 
 
 # --- node/, node_group/, cluster/: terminated pods are excluded ---------------
 # The oracle counts only Running pods' live containers and running native sidecars, the collector's
-# FilterTerminatedContainers rule (common/workload.go:135-156). done and failed would add 1000m and
+# common.FilterTerminatedContainers rule. done and failed would add 1000m and
 # 512Mi of requests and 2000m and 1024Mi of limits to W2, the group and the cluster if they were counted.
 
 W2_SELECTOR, GROUP_SELECTOR = {"kubernetes.io/hostname": W2}, {GROUP_LABEL: GROUP}
@@ -757,7 +831,7 @@ def test_restart_events(archive, oracle):
     for row in crash:
         assert (row["EntityType"], row["ContainerName"]) == ("Pod", "crash")
         assert row["ExitCode"] == "42"
-        assert row["IsPid1"] == "true"  # decode check only: the restart query encodes no pid1 (container/events.go:143-147)
+        assert row["IsPid1"] == "true"  # decode check only: the restart query encodes no pid1 (container makeRestartEventQuery)
         assert _time(row["EventTime"]) in finished, f"no termination at {row['EventTime']}"
     times = [_time(r["EventTime"]) for r in crash]
     assert len(set(times)) == len(times), f"repeated EventTime in {sorted(times)}"
@@ -770,7 +844,8 @@ def test_restart_events(archive, oracle):
 
 
 def test_max_restarts_match_restarts(archive, oracle):
-    """Each 1 is one observed restart within the last minute plus the widened query window (container/container.go:793-797)."""
+    """Each 1 is one observed restart within the last minute plus the widened query window (container
+    restartsWorkloadBaseQuery, common.adjustedInterval)."""
 
     restarts, at = _restarts(oracle), _audit_time(archive)
     table = archive.csv("container/max_restarts.csv")
@@ -791,6 +866,13 @@ def test_max_restarts_match_restarts(archive, oracle):
     assert all(float(r["MaxRestarts"]) == 0 for r in quiet), [r for r in quiet if float(r["MaxRestarts"])]
 
 
+def test_max_restarts_follow_the_grid(archive):
+    """One row per owner container and step: web, agent and batch run two pods each, which must not give a row per pod."""
+
+    identities = [(CLUSTER, NAMESPACE, e, ENTITY_TYPES[e], c) for e, c in CONTAINERS if e not in TERMINAL]
+    assert_metric_grid(_ours(archive, "container/max_restarts.csv"), KEYS, identities, _grid(archive))
+
+
 def _churn_pods(oracle, entity):
     """Pods of an owner in cr-churn, the latest status per uid over all snapshots."""
 
@@ -809,7 +891,8 @@ def _spans(oracle, entity):
 
 
 def test_churn_request_series_cover_the_grid(archive, oracle):
-    """One churn pod is always running, so a series that spans the grid exists; the collector writes only the first pod's."""
+    """One churn pod is always running, so a series that spans the grid exists; the collector merges the pods' series,
+    keeping the largest value per timestamp (containerWorkloadProducer.collectResource)."""
 
     spans = _spans(oracle, "churn")
     for step in map(_time, _grid(archive)):
@@ -829,7 +912,8 @@ FINISHED_AND_RUNNING = {"churn": "CronJob", "mixed": "Job"}  # owners in cr-chur
 @pytest.mark.parametrize("entity", FINISHED_AND_RUNNING)
 def test_power_state_of_owners_with_finished_pods(archive, oracle, entity):
     """Running while any pod of the owner runs the container, however many finished pods the owner keeps. The collector
-    keeps the state of the owner's last pod series (container/collection.go:285-286); mixed's finished pod sorts last."""
+    keeps the state of the owner's pod series with the latest sample, Running on equal times (the powerSt case of
+    container getContainerMetric); the finished pods' series last as long as the running pod's."""
 
     spans, at = _spans(oracle, entity), _audit_time(archive)
     assert any(end is not None and end <= at for _, end in spans), f"no {entity} pod finished before {at}: {spans}"
@@ -860,9 +944,9 @@ JVM_IDENTITY = (CLUSTER, JVM_NAMESPACE, JVM_ENTITY, "Deployment", JVM_CONTAINER)
 
 
 def test_jvm_attributes_come_from_the_exporter(archive):
-    """Heap sizes in float MiB and the runtime details from the JMX series (container/collection.go:293-330,
-    container/output.go:213-235). Beyla also surveys this container as java; the exporter's entry replaces it by name
-    (container/runtime.go:62-72), so there is one runtime, not two."""
+    """Heap sizes in float MiB and the runtime details from the JMX series (the jvmRuntimeInfo, heapInit
+    and heapMax cases of container getContainerMetric, container writeAttrs). Beyla also surveys this container as
+    java; the exporter's entry replaces it by name (Runtimes.updateRuntime), so there is one runtime, not two."""
 
     row = _ours(archive, "container/attributes.csv", JVM_NAMESPACE).one(EntityName=JVM_ENTITY, ContainerName=JVM_CONTAINER)
     assert row["EntityType"] == "Deployment"
@@ -875,7 +959,7 @@ def test_jvm_attributes_come_from_the_exporter(archive):
 
 def test_other_containers_have_no_jvm_heap(archive):
     """db is surveyed as java but exports no JVM series, so it has no runtime details and no heap
-    (container/output.go:213-219)."""
+    (container writeAttrs)."""
 
     table = archive.csv("container/attributes.csv")
     others = [r for r in table if (r["Namespace"], r["EntityName"], r["ContainerName"]) != (JVM_NAMESPACE, JVM_ENTITY, JVM_CONTAINER)]
@@ -885,8 +969,8 @@ def test_other_containers_have_no_jvm_heap(archive):
 
 @pytest.mark.parametrize("path", JVM_FILES)
 def test_jvm_workloads_match_the_fixture(archive, path):
-    """Memory files are MiB for both aggregators (container/jvm.go:134-137). The GC file is the rate at each step, not an
-    `_over_time` (container/jvm.go:147-150)."""
+    """Memory files are MiB for both aggregators (container getJvmWorkloads). The GC file is the rate at each step, not
+    an `_over_time` (gcOverheadPct in getJvmWorkloads)."""
 
     agg, stem = path.removeprefix("container/").removesuffix(".csv").split("_", 1)
     column = "".join(word.capitalize() for word in f"{agg}_{stem}".split("_"))

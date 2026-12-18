@@ -18,6 +18,17 @@ spec:
     limits.memory: 4Gi
     pods: "20"
 ---
+# Tighter CPU than cr-quota, and its cpu key is tighter than its requests.cpu, so the tightest value is neither
+# the last quota's nor the last key's. Above the peak while done and failed still run (3501m requests, 6001m limits).
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: cr-tight, namespace: cr-workload}
+spec:
+  hard:
+    cpu: 3800m
+    requests.cpu: 3900m
+    limits.cpu: "7"
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: web, namespace: cr-workload}
@@ -57,7 +68,7 @@ spec:
     spec:
       nodeSelector: {kubernetes.io/hostname: kubex-e2e-container-resources-worker}
       containers:
-        - name: db               # 1001m: Go int(1.001*1000) is 1000
+        - name: db               # 1001m: Go int(1.001*1000) is 1000, so truncation shows
           image: registry.k8s.io/pause:3.9
           imagePullPolicy: IfNotPresent
           resources: {requests: {cpu: 1001m, memory: 256Mi}, limits: {cpu: 1001m, memory: 256Mi}}

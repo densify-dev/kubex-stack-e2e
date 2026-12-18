@@ -52,7 +52,7 @@ def test_expected_files(run):
 
 
 def test_audit_time_is_when_the_forwarder_ran(run):
-    """AuditTime is the collector's "now" floored to the collection interval (internal/common/common.go:21-35), so it
+    """AuditTime is the collector's "now" floored to the collection interval (common.SetCurrentTime), so it
     lies between the floored start and finish of the forwarder pod that produced the archive. The MetricTime grid is
     derived from AuditTime, so a shifted window moves both together and only the pod's own clock can expose it."""
 

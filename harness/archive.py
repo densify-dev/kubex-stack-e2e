@@ -263,12 +263,11 @@ def prometheus_labels(labels: Mapping[str, str]) -> dict[str, str]:
 def expected_timestamps(audit_time: str, collection: Collection) -> list[str]:
     """The MetricTime grid the collector emits for ``audit_time`` and ``collection`` (collector v4.8.1).
 
-    ``AuditTime`` is "now" truncated to the minute (internal/common/common.go:21-35). Each time series
-    is one Prometheus range query over ``[AuditTime - Interval, AuditTime]`` with ``step = sample_rate``
-    minutes (internal/common/prometheus.go:254-273), so the grid is exactly ``start + k*step`` in
-    RFC3339 UTC (output.go:63-79). ``history`` only repeats the query for workload files
-    (workload.go:252), which are not modelled. A step is absent when the series has no sample in
-    Prometheus' 5-minute lookback at that step; scenarios guarantee warm-up.
+    ``AuditTime`` is "now" truncated to the minute (common.SetCurrentTime). Each time series is one
+    Prometheus range query over ``[AuditTime - Interval, AuditTime]`` with ``step = sample_rate`` minutes
+    (common.TimeRangeForStep), so the grid is exactly ``start + k*step`` in RFC3339 UTC (common.FormatTime).
+    A step is absent when the series has no sample in Prometheus' 5-minute lookback at that step; scenarios
+    guarantee warm-up.
     """
 
     if collection.interval not in ("minutes", "hours"):
@@ -318,10 +317,10 @@ def assert_metric_grid(
         )
 
 
-# A failed query is logged as "... query=<q> message=<err>" (collector internal/common/result.go:34,42);
-# the "no data" skip is the same line with a different <err> (filter.go:268-269) and must pass. Queries of
-# workload files are the exception: their failures are not logged (common/workload.go:255-261 skips a result
-# whose query failed as empty), so test_expected_files is the guard for those. The
+# A failed query is logged as "... query=<q> message=<err>" (collector common.processResults); the "no data" skip
+# is the same line with a different <err> (common errNoData) and must pass. Workload-file queries drop no-data
+# results before logging (common.GetWorkloadQueryVariantsFieldConversion); collectors before 4.10.0 also dropped
+# failed per-cluster results unlogged, so test_expected_files is the guard for those. The
 # markers are the prometheus/client_golang error types, transport errors from net/http and
 # go-retryablehttp, and the collector's own FatalError messages that stop a run.
 QUERY_FAILURES = (

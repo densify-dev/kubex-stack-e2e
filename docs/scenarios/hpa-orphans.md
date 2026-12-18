@@ -14,8 +14,7 @@ Code: [`test_hpa_orphans.py`](../../scenarios/hpa-orphans/test_hpa_orphans.py), 
 - The HPAs use all four metric target types (CPU and memory, utilization and average value), so each
   target file holds exactly the HPAs that declare that target. One HPA has a single metric, so the
   collector keeps that metric's type and value.
-- With `history=2` the collector runs one range query per interval. Every identity has the samples both
-  intervals imply, including the shared boundary.
+- Every HPA series covers the collection interval on the grid, one sample per step.
 - No metrics-server is installed, so current CPU and memory and the `ScalingLimited` condition have no
   exact truth. Their files must be absent (checked by `test_expected_files`).
 
@@ -26,8 +25,8 @@ Code: [`test_hpa_orphans.py`](../../scenarios/hpa-orphans/test_hpa_orphans.py), 
 | Cluster | 1 control plane (`stack-e2e-system=system`, runs the stack) + 1 worker in node group `hpa-workers` (`topology.kubex.ai/node-group`). No metrics-server. |
 | Workloads | `hpa-orphans-workload`: Deployments `web-a`, `web-b` and `web-c` (2 replicas, container `app`). HPAs `hpa-a` (targets `web-a`, 2 to 4), `hpa-b` (targets `web-b`, 2 to 5) and `hpa-c` (targets `web-c`, 2 to 3, CPU utilization 40 % only). Orphans `ghost-a` (targets Deployment `ghost`, 1 to 3) and `ghost-b` (targets `phantom`, 3 to 6). `HPAS` in the module mirrors every spec value. |
 | Fixtures | none |
-| Collector settings | `Collection(interval="minutes", interval_size=1, history=2, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter, GPU process exporter, Beyla, node labeler and the ephemeral-storage exporter are disabled. Real cAdvisor stays on. |
-| Window | 240 s (`history=2` reads from two minutes before the audit time) |
+| Collector settings | `Collection(interval="minutes", interval_size=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter, GPU process exporter, Beyla, node labeler and the ephemeral-storage exporter are disabled. Real cAdvisor stays on. |
+| Window | 180 s |
 | Readiness gates | `hpa-info` (5), `hpa-spec-targets` (9), `hpa-current-replicas` (3), `hpa-no-metrics` (3), `hpa-status-all` (5), `web-running` (6). Lifecycle waits for `web-a`, `web-b` and `web-c`. |
 | Snapshots | nodes and pods only |
 
@@ -83,7 +82,8 @@ current CPU and memory and `ScalingLimited` are not written.
 
 The same spec series, joined with `kube_horizontalpodautoscaler_labels`, fill the `Hpa*` attribute
 columns. Two target metrics mean the single-metric type and value stay empty, one metric keeps them, and
-`HpaTargetMetrics` holds every `<metric>|<type>|<value>` entry, joined with `###`.
+`HpaTargetMetrics` holds every `<metric>|<type>|<value>` entry, joined with `###`, each once. The order is
+not defined, so the tests compare these lists as multisets.
 
 ```csv
 EntityName,ContainerName,HpaName,HpaTargetMetricName,HpaTargetMetricType,HpaTargetMetrics
@@ -104,7 +104,7 @@ kube-state-metrics labels. Containers that no HPA targets have all `Hpa*` column
 | Kubernetes snapshots (`oracle.snapshots`) | Running pod count of each target in every snapshot (`current_replicas`). The count must be steady. |
 | `HPAS` constant (mirrors the HPA specs in `workload.yaml`) | Min and max replicas, target metric names, types and values, HPA labels |
 | Oracle | Not used for totals |
-| Collector grid (`expected_timestamps`) | `MetricTime` steps, over a two-minute interval for `history=2` |
+| Collector grid (`expected_timestamps`) | `MetricTime` steps over the one-minute interval |
 
 ## Tests
 
@@ -116,7 +116,7 @@ Each test runs once per file. The 14 files are `HPA_SERIES` for the classified H
 | Test | Asserts | Truth | A failure means |
 | --- | --- | --- | --- |
 | `test_hpa_series_identities` | A file holds exactly the HPAs that declare its metric. Classified HPAs are keyed by their target's container, orphans have empty entity columns. | `HPAS`, snapshot | An HPA is in the wrong file, missing, or keyed to the wrong entity |
-| `test_hpa_series_cover_every_history_interval` | Every identity in every file has one sample at audit time minus 2 minutes, two at minus 1 minute and one at audit time | grid | History intervals are not queried, or the boundary sample is lost or duplicated |
+| `test_hpa_series_follow_the_grid` | Every expected identity has exactly one row per `MetricTime` step of the interval | grid | A step is missing or duplicated, or an identity is missing |
 | `test_hpa_series_values` | Every row equals the spec value (min, max, target) or the target's running pod count (0 for orphans) | `HPAS`, snapshot | Wrong value or unit for an HPA series |
 
 ### container/attributes.csv and hpa/ files

@@ -27,7 +27,7 @@ Code: [`test_gpu_telemetry_fixtures.py`](../../scenarios/gpu-telemetry-fixtures/
 | Cluster | 1 control plane (`stack-e2e-system=system`, runs the stack) + 1 worker in node group `gtf-workers` (`topology.kubex.ai/node-group`) with labels `nvidia.com/gpu.present` and `nvidia.com/gpu.sharing-strategy=time-slicing`. No extended resource. |
 | Workloads | `gtf-workload`, both pinned to the worker: StatefulSet `trainer` (1 replica, container `train`) and `infer` (2 replicas, container `serve`). Neither requests a GPU. |
 | Fixtures | `gpu-process-exporter`: `kubex_gpu_container_*` series for `SHARES`. `trainer-0` holds two whole GPUs with different values and is a plain scrape. `infer-0` and `infer-1` hold half a GPU each (KAI scheduler) with different values and are labelled with `exported_*`. `dcgm-exporter`: one GPU (`DCGM`) with values that conflict with infer-0's, with no `Hostname` label. |
-| Collector settings | `Collection(interval="minutes", interval_size=1, history=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter, the chart's GPU process exporter, Beyla, node labeler and the ephemeral-storage exporter are disabled. |
+| Collector settings | `Collection(interval="minutes", interval_size=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter, the chart's GPU process exporter, Beyla, node labeler and the ephemeral-storage exporter are disabled. |
 | Window | 240 s (`rate(...[1m20s])` in a subquery needs samples from three minutes back) |
 | Readiness gates | `kubex-exported` (2), `kubex-gpus` (4), `dcgm` (1), `pods-running` (3), `owners` (3), `sharing-label` (1) |
 | Snapshots | nodes and pods only |
@@ -84,13 +84,15 @@ Input: one GPU on worker at 90 %, 30000 MiB used of 40326, 250 W.
 ```csv
 file,NodeName / NodeGroupName,value
 node/gpu_utilization_avg.csv,worker,90
+node/gpu_utilization_gpus_avg.csv,worker,0.9
 node/gpu_mem_utilization_avg.csv,worker,74.4
 node/gpu_mem_used_avg.csv,worker,30000
 node/gpu_power_usage_avg.csv,worker,250
 node_group/gpu_mem_used_avg.csv,gtf-workers,30000
 ```
 
-The group has one member, so each value equals the node's.
+GPUs busy (`gpu_utilization_gpus`) is 0.9: one physical GPU at 90 %, although the node advertises no
+`nvidia.com/gpu` allocatable. The group has one member, so each value equals the node's.
 
 ## Truth sources
 
@@ -119,8 +121,8 @@ series for containers.
 
 | Test | Asserts | Truth | A failure means |
 | --- | --- | --- | --- |
-| `test_dcgm_node_series_keep_the_scrape_node` | `gpu_utilization`, `gpu_mem_utilization`, `gpu_mem_used` and `gpu_power_usage` `*_avg.csv` for the worker equal the one GPU's values | fixture, grid | Series without `Hostname` are dropped or assigned to no node |
-| `test_dcgm_group_series_keep_the_scrape_node` | The same four group files for `gtf-workers` equal the worker's values | fixture, grid | The node's DCGM data does not reach its group |
+| `test_dcgm_node_series_keep_the_scrape_node` | `gpu_utilization`, `gpu_utilization_gpus`, `gpu_mem_utilization`, `gpu_mem_used` and `gpu_power_usage` `*_avg.csv` for the worker equal the one GPU's values | fixture, grid | Series without `Hostname` are dropped or assigned to no node |
+| `test_dcgm_group_series_keep_the_scrape_node` | The same five group files for `gtf-workers` equal the worker's values | fixture, grid | The node's DCGM data does not reach its group |
 
 ## Not covered
 

@@ -26,7 +26,7 @@ Code: [`test_cadvisor.py`](../../scenarios/cadvisor/test_cadvisor.py), [`workloa
 | Cluster | 1 control plane (`stack-e2e-system=system`, runs the stack) + 1 worker in node group `cad-workers` (`topology.kubex.ai/node-group`). |
 | Workloads | `cadvisor-workload`: `burst` (StatefulSet, 2 replicas, containers `app` and `sidecar`) and `solo` (bare Pod, container `app`). Pods are unpinned and run on the worker. |
 | Fixtures | `cadvisor-fixture`: stands in for the kubelet cAdvisor scrape. Prometheus scrapes it under the job name `kubernetes-nodes-cadvisor`, and the real job is disabled. Series are keyed by pod and container from `USAGE`. |
-| Collector settings | `Collection(interval="minutes", interval_size=1, history=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter, Beyla, GPU process exporter, node labeler and the ephemeral-storage exporter are disabled. |
+| Collector settings | `Collection(interval="minutes", interval_size=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Node exporter, Beyla, GPU process exporter, node labeler and the ephemeral-storage exporter are disabled. |
 | Window | 240 s, because the collector queries `increase(...[1m20s])`, which needs samples from 80 s before the first grid point |
 | Readiness gates | `fixture-cpu` (8 series: 5 containers + 3 pod cgroups), `fixture-custom` (5), `pods-running` (3), `burst-owner` (2) |
 | Snapshots | nodes and pods only |
@@ -90,7 +90,7 @@ with its column.
 | Test | Asserts | Truth | A failure means |
 | --- | --- | --- | --- |
 | `test_usage_follows_the_collector_grid` | Each usage file holds exactly the identities `burst/app`, `burst/sidecar` and `solo/app`, each on every grid step | fixture, grid | A system container, a pod cgroup or a missing container is reported, or steps are missing |
-| `test_usage_matches_the_fixture` | Every row's value matches the expected figure for its owner and container (CPU in mcores, memory averages in MiB, memory maxima and disk in bytes, throttling as a percent of periods, throttled time in seconds per sample) | fixture | Wrong value, unit or owner combination, or the custom families are not read from the custom series |
+| `test_usage_matches_the_fixture` | Every row's value matches the expected figure for its owner and container (CPU in mcores, memory averages in MiB, memory maxima and disk in bytes, throttling as a percent of periods, throttled time in seconds per sample, over the 60 s sample plus one 20 s scrape) | fixture | Wrong value, unit or owner combination, or the custom families are not read from the custom series |
 
 Tolerances are the constants `RATE` and `EXACT` in the module. Counter-derived CPU and throttled
 seconds differ from the fixture rate by scrape jitter, so `RATE` allows 1 %. Gauges and ratios of

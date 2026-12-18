@@ -118,13 +118,12 @@ class ClusterSpec:
 class Collection:
     interval: Literal["seconds", "minutes", "hours"] = "minutes"
     interval_size: int = 1
-    history: int = 1
     sample_rate: int = 1
 
     def __post_init__(self) -> None:
         if self.interval not in INTERVAL_SECONDS:
             raise SpecError(f"Collection: invalid interval {self.interval!r}")
-        for name in ("interval_size", "history", "sample_rate"):
+        for name in ("interval_size", "sample_rate"):
             if getattr(self, name) < 1:
                 raise SpecError(f"Collection.{name}: must be at least 1")
 

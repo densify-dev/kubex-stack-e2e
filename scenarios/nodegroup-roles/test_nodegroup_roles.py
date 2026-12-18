@@ -1,9 +1,9 @@
 """Role-derived node-group membership and resource metrics.
 
 The collector is configured with the roles control-plane, infra and worker, in that order, and with
-no node-group label. A node joins the first configured role it has (internal/nodegroup/role.go:111-125),
+no node-group label. A node joins the first configured role it has (nodegroup buildCoreQuery),
 and nodes whose role is not configured are grouped by that role (at most one such role is allowed,
-role.go:98-100). So:
+nodegroup detectRoles). So:
 
 - control-plane node: group control-plane
 - worker 1 (roles infra and worker): group infra; worker is already taken, so no worker group
@@ -41,7 +41,7 @@ from harness.spec import (
 )
 
 EXPECT_GROUP = "stack-e2e.kubex.ai/expect-group"
-# The collector reads HwModel from this label (internal/node/node.go:297); Kind sets none of its own.
+# The collector reads HwModel from this label (node.GetOSInstanceType); Kind sets none of its own.
 INSTANCE_TYPE = "node.kubernetes.io/instance-type"
 WORKLOAD_NAMESPACE = "nodegroup-roles-workload"
 
@@ -133,7 +133,7 @@ SCENARIO = ScenarioSpec(
     ),
     forwarder=ForwarderSpec(
         window_seconds=180,
-        collection=Collection(interval="minutes", interval_size=1, history=1, sample_rate=1),
+        collection=Collection(interval="minutes", interval_size=1, sample_rate=1),
     ),
     resources=["workload.yaml"],
     lifecycle=[
@@ -258,8 +258,8 @@ def test_reservation_percent_matches_the_cluster(archive, oracle, path, column, 
 
 
 # --- node_group/attributes.csv: whole numbers, CPU in mcores and memory in MiB ----
-# The collector reads the last sample of each query and truncates it with Go's int()
-# (internal/nodegroup/nodegroup.go:58).
+# The collector reads the last sample of each query, rounds CPU and truncates memory with Go's int()
+# (nodegroup getNodeGroupMetric). The oracle's CPU totals are whole mcores here, so truncating them gives the same value.
 
 
 ATTRIBUTES = [
@@ -284,7 +284,8 @@ def test_attribute_requests_and_limits(archive, oracle, group, column, calculati
 @pytest.mark.parametrize("group", MEMBERS)
 def test_config_hardware(archive, oracle, group):
     """Unlike requests and limits (/1024/1024) and node/config.csv (MiB), HwTotalMemory is the raw sum of
-    kube_node_status_capacity bytes over the group (internal/nodegroup/nodegroup.go:71-78, :364-366, :113)."""
+    kube_node_status_capacity bytes over the group (the capacity query in nodegroup.Metrics,
+    getNodeGroupMetric, nodegroup writeConf)."""
 
     row, selector = _row(archive, "node_group/config.csv", group), _selector(group)
     cpus = int(oracle.capacity("cpu", selector))
@@ -317,7 +318,7 @@ def test_config_os_and_model(archive, oracle, group):
 
 @pytest.mark.parametrize("group", MEMBERS)
 def test_attribute_labels(archive, oracle, group):
-    """NodeLabels merges the members' labels, keeping the first value seen (internal/common/common.go:39),
+    """NodeLabels merges the members' labels, keeping the first value seen (common.AddToLabelMap),
     so only labels every member shares have a defined value."""
 
     collected = label_map(_row(archive, "node_group/attributes.csv", group)["NodeLabels"])

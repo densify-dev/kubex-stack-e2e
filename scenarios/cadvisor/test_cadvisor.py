@@ -16,6 +16,7 @@ from collections import namedtuple
 import pytest
 
 from harness.archive import assert_metric_grid, expected_timestamps
+from harness.prometheus import EVENT_WINDOW
 from harness.universal import *  # noqa: F403 - collected as this scenario's tests
 from harness.spec import (
     BASE_FILES,
@@ -125,8 +126,8 @@ FAMILIES = [
     ("max_disk_workload", "MaxDisk", lambda u: u.fs * MIB, max, EXACT),
     ("avg_cpu_throttling_percent_workload", "AvgCpuThrottlingPercent", lambda u: 100 * u.throttled / PERIODS, statistics.mean, EXACT),
     ("max_cpu_throttling_percent_workload", "MaxCpuThrottlingPercent", lambda u: 100 * u.throttled / PERIODS, max, EXACT),
-    # each row is the total for its 1-minute sample: the throttled seconds in 60s
-    ("sum_cpu_throttling_seconds_workload", "SumCpuThrottlingSeconds", lambda u: 60 * u.throttled_s, sum, RATE),
+    # each row is the total for its 1-minute sample, padded by one scrape: the throttled seconds in 80s
+    ("sum_cpu_throttling_seconds_workload", "SumCpuThrottlingSeconds", lambda u: EVENT_WINDOW * u.throttled_s, sum, RATE),
 ]
 IDENTITIES = [("burst", "StatefulSet", "app"), ("burst", "StatefulSet", "sidecar"), ("solo", "Pod", "app")]
 KEYS = ["ClusterName", "Namespace", "EntityName", "EntityType", "ContainerName"]
@@ -143,7 +144,7 @@ CASES = [
 # The formulas above, checked against the hand-computed values for burst/app (200 mcores average, 250 maximum, ...)
 assert [expected["burst", "app"] for _, _, expected, _ in CASES] == [
     200, 250, 400, 500, 72, 100663296, 60, 83886080, 48, 67108864, 120, 167772160,
-    157286400, 209715200, 17.5, 25, 10.5,
+    157286400, 209715200, 17.5, 25, 14,
 ]  # fmt: skip
 USAGE_FILES = [case[0] for case in CASES]
 
@@ -211,7 +212,7 @@ SCENARIO = ScenarioSpec(
     forwarder=ForwarderSpec(
         # the collector queries increase(...[1m20s]), which needs samples from 80s before the first grid point
         window_seconds=240,
-        collection=Collection(interval="minutes", interval_size=1, history=1, sample_rate=1),
+        collection=Collection(interval="minutes", interval_size=1, sample_rate=1),
     ),
     # No lifecycle Wait: the StatefulSet pods may not exist yet when kubectl wait runs; the queries wait instead.
     files=BASE_FILES | frozenset(NEW_FILES),

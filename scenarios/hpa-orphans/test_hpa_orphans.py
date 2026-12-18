@@ -17,7 +17,7 @@ from collections import Counter
 
 import pytest
 
-from harness.archive import expected_timestamps, label_map, prometheus_labels
+from harness.archive import assert_metric_grid, expected_timestamps, label_map, prometheus_labels
 from harness.universal import *  # noqa: F403 - collected as this scenario's tests
 from harness.spec import (
     BASE_FILES,
@@ -119,9 +119,7 @@ SCENARIO = ScenarioSpec(
         ],
     ),
     forwarder=ForwarderSpec(
-        # history=2 reads [AuditTime-2m, AuditTime-1m]; the HPA series must exist from well before that
-        window_seconds=240,
-        collection=Collection(interval="minutes", interval_size=1, history=2, sample_rate=1),
+        collection=Collection(interval="minutes", interval_size=1, sample_rate=1),
     ),
     files=BASE_FILES | frozenset(HPA_FILES),
 )
@@ -179,23 +177,10 @@ def test_hpa_series_identities(archive, oracle, path, stem, hpas):
     assert seen == {_identity(name) for name in _expected(oracle, stem, hpas)}, path
 
 
-def test_hpa_series_cover_every_history_interval(archive, oracle):
-    """history=2 runs one range query per interval, each inclusive at both ends: [AT-2m, AT-1m] and
-    [AT-1m, AT]. Every identity therefore has one sample at AT-2m, two at AT-1m (the shared boundary)
-    and one at AT (internal/common/prometheus.go:254-273, container/collection.go:831-886)."""
-
-    first, middle, last = expected_timestamps(_audit_time(archive), Collection(interval="minutes", interval_size=2, sample_rate=1))
-    expected = Counter({first: 1, middle: 2, last: 1})
-    failures = []
-    for path, stem, hpas in SERIES_FILES:
-        times = {}
-        for row in archive.csv(path):
-            times.setdefault(tuple(row[k] for k in KEYS), []).append(row["MetricTime"])
-        for name in _expected(oracle, stem, hpas):
-            observed = Counter(times.get(_identity(name), []))
-            if observed != expected:
-                failures.append(f"{path} {name}: expected {dict(sorted(expected.items()))}, observed {dict(sorted(observed.items()))}")
-    assert not failures, "MetricTime counts differ in {} identities:\n{}".format(len(failures), "\n".join(failures))
+@pytest.mark.parametrize("path,stem,hpas", SERIES_FILES, ids=[case[0].removesuffix(".csv") for case in SERIES_FILES])
+def test_hpa_series_follow_the_grid(archive, oracle, path, stem, hpas):
+    identities = [_identity(name) for name in _expected(oracle, stem, hpas)]
+    assert_metric_grid(archive.csv(path), KEYS, identities, expected_timestamps(_audit_time(archive), SCENARIO.forwarder.collection))
 
 
 @pytest.mark.parametrize("path,stem,hpas", SERIES_FILES, ids=[case[0].removesuffix(".csv") for case in SERIES_FILES])
@@ -209,9 +194,10 @@ def test_hpa_series_values(archive, oracle, path, stem, hpas):
 
 
 def _target_metrics(name):
-    """HpaTargetMetrics entries, "<metric>|<type>|<value %.3f>"."""
+    """HpaTargetMetrics entries, "<metric>|<type>|<value %.3f>". The collector's order follows its query loop and
+    is not defined, so lists compare as multisets: a repeated entry still fails."""
 
-    return {f"{metric}|{kind}|{value:.3f}" for (metric, kind), value in HPAS[name][3].items()}
+    return Counter(f"{metric}|{kind}|{value:.3f}" for (metric, kind), value in HPAS[name][3].items())
 
 
 def test_hpa_attributes_on_target_containers(archive):
@@ -221,10 +207,10 @@ def test_hpa_attributes_on_target_containers(archive):
         row = attributes.one(Namespace=NAMESPACE, EntityName=target, ContainerName="app")
         assert row["HpaName"] == name
         assert prometheus_labels(labels).items() <= label_map(row["HpaLabels"]).items(), name
-        assert set(row["HpaTargetMetricName"].split("###")) == {metric for metric, _ in HPAS[name][3]}, name
-        if len(HPAS[name][3]) > 1:  # two target metrics reset the single-metric type and value (container/collection.go:565-569)
+        assert Counter(row["HpaTargetMetricName"].split("###")) == Counter(metric for metric, _ in HPAS[name][3]), name
+        if len(HPAS[name][3]) > 1:  # two target metrics reset the single-metric type and value (hpa.merge)
             assert (row["HpaTargetMetricType"], row["HpaTargetMetricValue"]) == ("", ""), name
-        assert set(row["HpaTargetMetrics"].split("###")) == _target_metrics(name), name
+        assert Counter(row["HpaTargetMetrics"].split("###")) == _target_metrics(name), name
     targets = {(NAMESPACE, HPAS[name][0]) for name in CLASSIFIED}
     columns = ["HpaName", "HpaLabels", "HpaTargetMetricName", "HpaTargetMetricType", "HpaTargetMetricValue", "HpaTargetMetrics"]
     others = [row for row in attributes if (row["Namespace"], row["EntityName"]) not in targets]
@@ -253,14 +239,15 @@ def test_orphan_config(archive):
 
 
 def test_orphan_attributes_describe_their_targets(archive):
-    """The HPA spec is the truth. An orphan has no scale target to attach to, so the collector creates it
-    without its target metrics (container/collection.go:593-596,633) and prints the unknown marker."""
+    """The HPA spec is the truth. An orphan has no scale target to attach to, but the collector still creates it
+    with its target metrics (container getHpa and newHpa), so they print as for a classified HPA. Two target
+    metrics reset the single-metric type and value (hpa.merge)."""
 
     attributes = archive.csv("hpa/hpa_extra_attributes.csv")
     for name in ORPHANS:
         row = attributes.one(HpaName=name)
         assert (row["EntityName"], row["EntityType"], row["ContainerName"]) == ("", "", ""), name
         assert prometheus_labels(HPAS[name][4]).items() <= label_map(row["HpaLabels"]).items(), name
-        assert set(row["HpaTargetMetricName"].split("###")) == {"cpu", "memory"}, name
+        assert Counter(row["HpaTargetMetricName"].split("###")) == Counter(["cpu", "memory"]), name
         assert (row["HpaTargetMetricType"], row["HpaTargetMetricValue"]) == ("", ""), name
-        assert set(row["HpaTargetMetrics"].split("###")) == _target_metrics(name), name
+        assert Counter(row["HpaTargetMetrics"].split("###")) == _target_metrics(name), name

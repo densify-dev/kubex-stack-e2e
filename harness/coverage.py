@@ -63,13 +63,22 @@ _CONTAINER_ATTRIBUTES = {
         ("VirtualTechnology", "VirtualDomain", "VirtualDatacenter", "VirtualCluster", "ContainerType", "CreatedByKind", "CreatedByName"),
         _t(_CR + "test_attribute_identity_columns"),
     ),
+    "HpaLabels": _t(_HPA + "test_hpa_attributes_on_target_containers"),
     **dict.fromkeys(
-        ("HpaLabels", "HpaTargetMetricName", "HpaTargetMetrics"),
-        _t(_HPA + "test_hpa_attributes_on_target_containers"),
+        ("HpaTargetMetricName", "HpaTargetMetrics"),
+        _t(
+            _HPA + "test_hpa_attributes_on_target_containers",
+            _KR + "test_hpa_target_metrics_are_listed_once",
+            _KR + "test_hpa_targets_on_different_containers_are_all_listed",
+        ),
     ),
     **dict.fromkeys(
         ("HpaTargetMetricType", "HpaTargetMetricValue"),
-        _t(_HPA + "test_hpa_attributes_on_target_containers", _HPA + "test_single_metric_hpa_keeps_its_target_type_and_value"),
+        _t(
+            _HPA + "test_hpa_attributes_on_target_containers",
+            _HPA + "test_single_metric_hpa_keeps_its_target_type_and_value",
+            _KR + "test_hpa_targets_on_different_containers_are_all_listed",
+        ),
     ),
     **dict.fromkeys(
         ("GpuLimit", "GpuRequest", "GpuLimitFloat", "GpuRequestFloat", "GpuModel", "GpuSharingStrategy"),
@@ -92,9 +101,10 @@ _CONTAINER_ATTRIBUTES = {
     ),
     "NamespaceLabels": _t(_CR + "test_namespace_labels"),
     **dict.fromkeys(
-        ("NamespaceCpuRequest", "NamespaceCpuLimit", "NamespaceMemoryRequest", "NamespaceMemoryLimit", "NamespacePodsLimit"),
+        ("NamespaceCpuRequest", "NamespaceCpuLimit", "NamespaceMemoryRequest", "NamespaceMemoryLimit"),
         _t(_CR + "test_namespace_quota_columns"),
     ),
+    "NamespacePodsLimit": _t(_CR + "test_namespace_quota_columns", _KR + "test_namespace_pods_limit"),
 }
 _HPA_NO_CURRENT = "excluded:needs the resource metrics API; metrics-server is not installed because real usage changes on every HPA sync and has no exact truth, so the file is asserted absent"
 _HPA_NO_SCALING_LIMITED = "excluded:the HPA controller sets ScalingLimited only after computing a scale from metrics, which needs metrics-server (not installed, see the current-metric files); the file is asserted absent"
@@ -115,7 +125,7 @@ _NODE_ATTRIBUTES = {
         [f"{kind}{name}" for kind in ("Capacity", "Allocatable") for name in ("Pods", "Cpu", "CpuMcores", "Memory", "EphemeralStorage", "HugePages")],
         _t(_NP + "test_node_attribute_capacity_and_allocatable"),
     ),
-    "NodeTaints": _t(_NP + "test_node_attribute_taints"),
+    "NodeTaints": _t(_NP + "test_node_attribute_taints", _KR + "test_node_taints"),
     **dict.fromkeys(("NetworkSpeed", "MemoryTotalBytes"), _t(_NE + "test_node_network_speed_and_memory_total")),
     "NodeLabels": _t(_NP + "test_node_attribute_labels"),
     **dict.fromkeys(
@@ -187,7 +197,7 @@ INVENTORY: dict[str, dict[str, str]] = {
     "node/ephemeral_storage_usage_bytes.csv": _csv(NO + "EphemeralStorageUsageBytes", EphemeralStorageUsageBytes=_t(_EPH + "test_node_usage_matches_the_fixture")),
     "node/ephemeral_storage_usage_utilization.csv": _csv(NO + "EphemeralStorageUsageUtilization", EphemeralStorageUsageUtilization=_t(_EPH + "test_node_usage_matches_the_fixture")),
     "node/gpu_utilization_avg.csv": _csv(NO + "GpuUtilizationAvg", GpuUtilizationAvg=_t(_GDP + "test_node_dcgm_series", _GTF + "test_dcgm_node_series_keep_the_scrape_node")),
-    "node/gpu_utilization_gpus_avg.csv": _csv(NO + "GpuUtilizationGpusAvg", GpuUtilizationGpusAvg=_t(_GDP + "test_node_dcgm_series")),
+    "node/gpu_utilization_gpus_avg.csv": _csv(NO + "GpuUtilizationGpusAvg", GpuUtilizationGpusAvg=_t(_GDP + "test_node_dcgm_series", _GTF + "test_dcgm_node_series_keep_the_scrape_node")),
     "node/gpu_mem_utilization_avg.csv": _csv(NO + "GpuMemUtilizationAvg", GpuMemUtilizationAvg=_t(_GDP + "test_node_dcgm_series", _GTF + "test_dcgm_node_series_keep_the_scrape_node")),
     "node/gpu_mem_used_avg.csv": _csv(NO + "GpuMemUsedAvg", GpuMemUsedAvg=_t(_GDP + "test_node_dcgm_series", _GTF + "test_dcgm_node_series_keep_the_scrape_node")),
     "node/gpu_power_usage_avg.csv": _csv(NO + "GpuPowerUsageAvg", GpuPowerUsageAvg=_t(_GDP + "test_node_dcgm_series", _GTF + "test_dcgm_node_series_keep_the_scrape_node")),
@@ -237,15 +247,15 @@ INVENTORY: dict[str, dict[str, str]] = {
     "node_group/net_sent_packets.csv": _csv(NG + "NetSentPackets", NetSentPackets=_t(_NE + "test_values_match_the_fixture")),
     "node_group/net_total_packets.csv": _csv(NG + "NetTotalPackets", NetTotalPackets=_t(_NE + "test_values_match_the_fixture")),
     "node_group/gpu_utilization_avg.csv": _csv(NG + "GpuUtilizationAvg", GpuUtilizationAvg=_t(_GDP + "test_group_dcgm_series", _GTF + "test_dcgm_group_series_keep_the_scrape_node")),
-    "node_group/gpu_utilization_gpus_avg.csv": _csv(NG + "GpuUtilizationGpusAvg", GpuUtilizationGpusAvg=_t(_GDP + "test_group_dcgm_series")),
+    "node_group/gpu_utilization_gpus_avg.csv": _csv(NG + "GpuUtilizationGpusAvg", GpuUtilizationGpusAvg=_t(_GDP + "test_group_dcgm_series", _GTF + "test_dcgm_group_series_keep_the_scrape_node")),
     "node_group/gpu_mem_utilization_avg.csv": _csv(NG + "GpuMemUtilizationAvg", GpuMemUtilizationAvg=_t(_GDP + "test_group_dcgm_series", _GTF + "test_dcgm_group_series_keep_the_scrape_node")),
     "node_group/gpu_mem_used_avg.csv": _csv(NG + "GpuMemUsedAvg", GpuMemUsedAvg=_t(_GDP + "test_group_dcgm_series", _GTF + "test_dcgm_group_series_keep_the_scrape_node")),
     "node_group/gpu_power_usage_avg.csv": _csv(NG + "GpuPowerUsageAvg", GpuPowerUsageAvg=_t(_GDP + "test_group_dcgm_series", _GTF + "test_dcgm_group_series_keep_the_scrape_node")),
     "container/config.csv": _csv("AuditTime,ClusterName,Namespace,EntityName,EntityType,ContainerName,HwTotalMemory,GpuMemoryTotal,OsName,HwManufacturer", AuditTime=_AUDIT_TIME, **dict.fromkeys(("HwTotalMemory", "OsName", "HwManufacturer"), _t(_CR + "test_container_config")), GpuMemoryTotal=_t(_GDP + "test_container_gpu_memory_total", _GTF + "test_container_gpu_memory_total")),
     "container/attributes.csv": _csv("ClusterName,Namespace,EntityName,EntityType,ContainerName,ContainerType,VirtualTechnology,VirtualDomain,VirtualDatacenter,VirtualCluster,ContainerLabels,PodLabels,CpuLimit,CpuRequest,MemoryLimit,MemoryRequest,GpuLimit,GpuRequest,GpuLimitFloat,GpuRequestFloat,CurrentNodes,PowerState,CreatedByKind,CreatedByName,CurrentSize,CreateTime,ContainerRestarts,NamespaceLabels,NamespaceCpuRequest,NamespaceCpuLimit,NamespaceMemoryRequest,NamespaceMemoryLimit,NamespacePodsLimit,HpaName,HpaLabels,HpaTargetMetricName,HpaTargetMetricType,HpaTargetMetricValue,HpaTargetMetrics,QosClass,GpuModel,GpuSharingStrategy,EphemeralStorageRequest,EphemeralStorageLimit,JvmHeapInitMib,JvmHeapMaxMib,Runtimes", **dict.fromkeys(("EphemeralStorageRequest", "EphemeralStorageLimit"), _t(_EPH + "test_container_attributes_in_mib")), **_CONTAINER_ATTRIBUTES),
-    # IsPid1 is decode-only for restart events: the restart query encodes no pid1 (container/events.go:143-147)
+    # IsPid1 is decode-only for restart events: the restart query encodes no pid1 (container makeRestartEventQuery)
     "container/events.csv": _csv("ClusterName,Namespace,EntityName,EntityType,ContainerName,EventTime,ExitCode,IsPid1", **dict.fromkeys(("ExitCode", "IsPid1"), _t(_CR + "test_restart_events"))),
-    "container/current_size.csv": _csv(CO + "CurrentSize", CurrentSize=_t(_CR + "test_current_size_series_match_running_pods")),
+    "container/current_size.csv": _csv(CO + "CurrentSize", CurrentSize=_t(_CR + "test_current_size_series_match_running_pods", _CR + "test_current_size_series_of_a_partly_finished_job")),
     "container/cpu_limit.csv": _csv(CO + "CpuLimit", CpuLimit=_t(_CR + "test_request_and_limit_series_match_the_spec")),
     "container/cpu_request.csv": _csv(CO + "CpuRequest", CpuRequest=_t(_CR + "test_request_and_limit_series_match_the_spec", _KR + "test_container_cpu_request_series")),
     "container/memory_limit.csv": _csv(CO + "MemoryLimit", MemoryLimit=_t(_CR + "test_request_and_limit_series_match_the_spec")),
@@ -260,7 +270,7 @@ INVENTORY: dict[str, dict[str, str]] = {
         for agg in ("avg", "max")
         for col in ["".join(w.capitalize() for w in f"{agg}_{stem}".split("_"))]
     },
-    "container/max_restarts.csv": _csv(CO + "MaxRestarts", MaxRestarts=_t(_CR + "test_max_restarts_match_restarts")),
+    "container/max_restarts.csv": _csv(CO + "MaxRestarts", MaxRestarts=_t(_CR + "test_max_restarts_match_restarts", _CR + "test_max_restarts_follow_the_grid")),
     "container/avg_cpu_mcores_workload.csv": _csv(CO + "AvgCpuMcores", AvgCpuMcores=_CAD_USAGE),
     "container/avg_custom_cpu_mcores_workload.csv": _csv(CO + "AvgCustomCpuMcores", AvgCustomCpuMcores=_CAD_USAGE),
     "container/avg_mem_workload.csv": _csv(CO + "AvgMem", AvgMem=_CAD_USAGE),
@@ -317,12 +327,12 @@ INVENTORY: dict[str, dict[str, str]] = {
     "hpa/hpa_extra_memory_current_avg.csv": _csv(HP + "HpaMemoryCurrentAvg", HpaMemoryCurrentAvg=_HPA_EXTRA_NO_METRICS),
     "hpa/hpa_extra_memory_current_utilization.csv": _csv(HP + "HpaMemoryCurrentUtilization", HpaMemoryCurrentUtilization=_HPA_EXTRA_NO_METRICS),
     "rq/config.csv": _csv("AuditTime,ClusterName,Namespace,RqName", AuditTime=_AUDIT_TIME),
-    "rq/attributes.csv": _csv("ClusterName,Namespace,RqName,VirtualTechnology,VirtualDomain,VirtualDatacenter,CreateTime,ResourceMetadata,CpuLimit,CpuRequest,MemoryLimit,MemoryRequest,CurrentSize,NamespaceCpuLimit,NamespaceCpuRequest,NamespaceMemoryLimit,NamespaceMemoryRequest,NamespacePodsLimit", **dict.fromkeys(("VirtualTechnology", "VirtualDomain", "VirtualDatacenter", "CreateTime", "ResourceMetadata"), _t(_CR + "test_quota_description")), **dict.fromkeys(("CpuLimit", "CpuRequest", "MemoryLimit", "MemoryRequest", "CurrentSize", "NamespaceCpuLimit", "NamespaceCpuRequest", "NamespaceMemoryLimit", "NamespaceMemoryRequest", "NamespacePodsLimit"), _t(_CR + "test_quota_attributes"))),
+    "rq/attributes.csv": _csv("ClusterName,Namespace,RqName,VirtualTechnology,VirtualDomain,VirtualDatacenter,CreateTime,ResourceMetadata,CpuLimit,CpuRequest,MemoryLimit,MemoryRequest,CurrentSize,NamespaceCpuLimit,NamespaceCpuRequest,NamespaceMemoryLimit,NamespaceMemoryRequest,NamespacePodsLimit", **dict.fromkeys(("VirtualTechnology", "VirtualDomain", "VirtualDatacenter", "CreateTime", "ResourceMetadata"), _t(_CR + "test_quota_description")), **dict.fromkeys(("CpuLimit", "CpuRequest", "MemoryLimit", "MemoryRequest", "NamespaceCpuLimit", "NamespaceCpuRequest", "NamespaceMemoryLimit", "NamespaceMemoryRequest"), _t(_CR + "test_quota_attributes")), **dict.fromkeys(("CurrentSize", "NamespacePodsLimit"), _t(_CR + "test_quota_attributes", _KR + "test_quota_pod_attributes"))),
     "rq/cpu_limits.csv": _csv(RQ + "CpuLimits", CpuLimits=_RQ_SERIES),
     "rq/cpu_requests.csv": _csv(RQ + "CpuRequests", CpuRequests=_t(_CR + "test_quota_series_match_status_used", _KR + "test_quota_cpu_requests_series")),
     "rq/mem_limits.csv": _csv(RQ + "MemLimits", MemLimits=_RQ_SERIES),
     "rq/mem_requests.csv": _csv(RQ + "MemRequests", MemRequests=_RQ_SERIES),
-    "rq/pods.csv": _csv(RQ + "PodsLimits", PodsLimits=_RQ_SERIES),
+    "rq/pods.csv": _csv(RQ + "PodsLimits", PodsLimits=_t(_CR + "test_quota_series_match_status_used", _KR + "test_quota_pod_series")),
     "crq/config.csv": _csv("AuditTime,ClusterName,CrqName", AuditTime=_AUDIT_TIME),
     "crq/attributes.csv": _csv("ClusterName,CrqName,VirtualTechnology,VirtualDomain,VirtualDatacenter,VirtualCluster,SelectorType,SelectorKey,SelectorValue,CreateTime,NamespaceLabels,ResourceMetadata,CpuLimit,CpuRequest,MemoryLimit,MemoryRequest,CurrentSize,NamespaceCpuLimit,NamespaceCpuRequest,NamespaceMemoryLimit,NamespaceMemoryRequest,NamespacePodsLimit,Namespaces"),
     "crq/cpu_limits.csv": _csv(CR + "CpuLimits"),

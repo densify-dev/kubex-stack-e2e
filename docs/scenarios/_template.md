@@ -21,7 +21,7 @@ Code: [`test_<scenario_name>.py`](../../scenarios/<scenario-name>/test_<scenario
 | Cluster | <control plane + N workers, labels, roles, taints, kubelet settings> |
 | Workloads | <owners in workload.yaml, namespaces, where they are pinned> |
 | Fixtures | <FixtureService names and what they stand in for, or "none"> |
-| Collector settings | <Collection(interval, interval_size, history, sample_rate) and notable helm_overrides> |
+| Collector settings | <Collection(interval, interval_size, sample_rate) and notable helm_overrides> |
 | Window | <window_seconds> |
 | Readiness gates | <the PrometheusQuery names that must hold before the window> |
 | Snapshots | <snapshot_resources beyond nodes and pods> |
