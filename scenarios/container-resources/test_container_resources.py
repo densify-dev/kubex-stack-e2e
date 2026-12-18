@@ -458,7 +458,7 @@ def test_request_and_limit_series_follow_the_grid(archive, path):
 
 
 # Series keep the raw value: mcores for CPU, MiB for memory. db's 1001m is 1001.000000 here (%f rounds
-# 1000.9999999999999) although its attribute is truncated to 1000.
+# 1000.9999999999999), and its attribute is rounded to 1001 (common.IntMCores).
 @pytest.mark.parametrize("path,column,kind,resource", SPEC_SERIES, ids=[case[0] for case in SPEC_SERIES])
 def test_request_and_limit_series_match_the_spec(archive, oracle, path, column, kind, resource):
     for row in _ours(archive, path):
@@ -891,7 +891,8 @@ def _spans(oracle, entity):
 
 
 def test_churn_request_series_cover_the_grid(archive, oracle):
-    """One churn pod is always running, so a series that spans the grid exists; the collector writes only the first pod's."""
+    """One churn pod is always running, so a series that spans the grid exists; the collector merges the pods' series,
+    keeping the largest value per timestamp (containerWorkloadProducer.collectResource)."""
 
     spans = _spans(oracle, "churn")
     for step in map(_time, _grid(archive)):

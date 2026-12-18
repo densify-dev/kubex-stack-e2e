@@ -68,7 +68,7 @@ spec:
     spec:
       nodeSelector: {kubernetes.io/hostname: kubex-e2e-container-resources-worker}
       containers:
-        - name: db               # 1001m: Go int(1.001*1000) is 1000
+        - name: db               # 1001m: Go int(1.001*1000) is 1000, so truncation shows
           image: registry.k8s.io/pause:3.9
           imagePullPolicy: IfNotPresent
           resources: {requests: {cpu: 1001m, memory: 256Mi}, limits: {cpu: 1001m, memory: 256Mi}}
