@@ -15,6 +15,7 @@ Code: [`test_ksm_replicas.py`](../../scenarios/ksm-replicas/test_ksm_replicas.py
   that was summed over both scrape targets.
 - `NodeTaints` lists each taint once, and an HPA's target metrics are listed once each. Two
   `ContainerResource` targets with the same metric and type on different containers are both listed.
+- HPA series hold one row per HPA, container and grid step.
 - Pod quotas: `pods` is preferred over `count/pods`, within a quota and across the namespace's quotas, even
   when `count/pods` is tighter. Kubernetes counts the finished `done` pod under `count/pods` only, so the
   two keys report different usage.
@@ -123,6 +124,7 @@ that keys targets by metric and type alone drops one.
 | `test_namespace_pods_limit` | `NamespacePodsLimit` of both containers is the tightest `pods` over the namespace's quotas, else the tightest `count/pods` | snapshot | `count/pods` wins over `pods` |
 | `test_hpa_target_metrics_are_listed_once` | `web/app` has `HpaName` `web-hpa`, and `HpaTargetMetricName` and `HpaTargetMetrics` equal `HPA_TARGETS` as multisets | `HPA_TARGETS` | The second replica repeats a target metric, or the HPA is lost |
 | `test_hpa_targets_on_different_containers_are_all_listed` | `duo/main` and `duo/sidecar` each have `HpaName` `duo-hpa`, `HpaTargetMetricName` `cpu`, and `HpaTargetMetrics` equal to `DUO_TARGETS` as a multiset | `DUO_TARGETS` | Targets that differ only in their container collapse into one |
+| `test_hpa_series_follow_the_grid` | Each `HPA_FILES` file holds `web-hpa` on `web/app`, and except `hpa_memory_target_avg.csv` `duo-hpa` on `duo/main` and `duo/sidecar`, once per grid step | spec, grid | The second replica's copy of an HPA series adds rows |
 
 ### rq/
 
@@ -144,8 +146,8 @@ that keys targets by metric and type alone drops one.
 
 - `NodeTaints` and `HpaTargetMetrics` after a kube-state-metrics restart or a taint change in the window.
   The suite does not change the cluster in the window.
-- HPA series files (`container/hpa_*.csv`) are only checked to exist here; [hpa-orphans](hpa-orphans.md)
-  checks their values with one kube-state-metrics.
+- HPA series values (`container/hpa_*.csv`) are checked for identities and grid only here;
+  [hpa-orphans](hpa-orphans.md) checks their values with one kube-state-metrics.
 - `MaxRestarts` with two kube-state-metrics replicas: no container restarts here, so a doubled count reads 0
   either way. [container-resources](container-resources.md) checks restarts with one replica.
 

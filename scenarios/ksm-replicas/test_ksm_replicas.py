@@ -334,3 +334,18 @@ def test_hpa_targets_on_different_containers_are_all_listed(archive, container):
     assert Counter(row["HpaTargetMetrics"].split("###")) == Counter(
         f"cpu|utilization|{value:.3f}" for value in DUO_TARGETS.values()
     ), where
+
+
+# web-hpa targets cpu and memory; duo-hpa targets cpu only and has one row per container of duo
+HPA_SERIES = [
+    (path, [(CLUSTER, NAMESPACE, "web", "Deployment", "app", "web-hpa")]
+    + ([] if "memory" in path else [(CLUSTER, DUO_NAMESPACE, "duo", "Deployment", c, "duo-hpa") for c in DUO_TARGETS]))
+    for path in HPA_FILES
+]
+
+
+@pytest.mark.parametrize("path,identities", HPA_SERIES, ids=[p.removesuffix(".csv") for p in HPA_FILES])
+def test_hpa_series_follow_the_grid(archive, path, identities):
+    """One row per HPA, container and grid step: the second replica's copy of each series adds no rows."""
+
+    assert_metric_grid(archive.csv(path), [*KEYS, "HpaName"], identities, _grid(archive))
