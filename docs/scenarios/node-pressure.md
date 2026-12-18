@@ -113,7 +113,7 @@ The cluster files add the control plane: `cluster/cpu_requests.csv` is 2.95 core
 | `test_node_attribute_requests_and_limits` | Whole mcores and MiB, truncated | oracle | Wrong rounding or unit |
 | `test_node_attribute_capacity_and_allocatable` | Pods, CPU (mcores and cores), memory, ephemeral storage and 2Mi huge pages, capacity and allocatable, as Kubernetes reports | snapshot | Wrong capacity or allocatable |
 | `test_node_attribute_taints` | `NodeTaints` equals the node's taints | snapshot | Taints lost or misformatted |
-| `test_node_attribute_labels` | Every `label_*` entry in `NodeLabels` equals a Kubernetes node label | snapshot | Labels lost or changed |
+| `test_node_attribute_labels` | Every `label_*` entry in `NodeLabels` equals a Kubernetes node label, and no scrape label (`SCRAPE_LABELS`: `job`, `instance`, `namespace`, `pod` and others) is present | snapshot | Labels lost or changed, or scrape labels leak in |
 
 ### node_group/
 
@@ -128,7 +128,7 @@ The cluster files add the control plane: `cluster/cpu_requests.csv` is 2.95 core
 | `test_group_attribute_requests_and_limits` | Whole mcores and MiB, truncated | oracle | Wrong rounding or unit |
 | `test_group_config_hardware` | CPU count, and `HwTotalMemory` as the raw byte sum over members (not MiB) | oracle | Wrong capacity or unit |
 | `test_group_config_os_and_model` | `OsName` and `HwModel` equal the members' shared labels | snapshot | Wrong group metadata |
-| `test_group_attribute_labels` | Labels all members share appear in `NodeLabels` with their value | snapshot | Shared labels lost or wrong |
+| `test_group_attribute_labels` | Labels all members share appear in `NodeLabels` with their value, and no `SCRAPE_LABELS` key is present | snapshot | Shared labels lost or wrong, or scrape labels leak in |
 
 ### cluster/
 

@@ -367,14 +367,21 @@ def _shared_labels(oracle, names):
     return dict(set.intersection(*map(set, labels)))
 
 
+# Labels Prometheus and the operator add to every scraped series; the collector drops them from NodeLabels
+SCRAPE_LABELS = {
+    "__name__", "job", "instance", "namespace", "endpoint", "service", "pod", "container", "prometheus", "prometheus_replica",
+}
+
+
 @pytest.mark.parametrize("name", NODES)
 def test_node_attribute_labels(archive, oracle, name):
-    """Every Kubernetes label of the node. NodeLabels also carries the series' own labels (job, instance and
-    kube-state-metrics' pod labels), which are not node labels and are not compared."""
+    """Every Kubernetes label of the node. NodeLabels also carries other series labels (kube_node_info fields and
+    kube-state-metrics' own pod labels), which are not node labels and are not compared, but no scrape label."""
 
     collected = label_map(_attributes(archive, name)["NodeLabels"])
     node_labels = {key: value for key, value in collected.items() if key.startswith("label_")}
     assert node_labels == _shared_labels(oracle, [name])
+    assert sorted(SCRAPE_LABELS & collected.keys()) == [], f"node/attributes.csv {name} NodeLabels"
 
 
 # --- node_group/ -------------------------------------------------------------
@@ -488,11 +495,12 @@ def test_group_config_os_and_model(archive, oracle, group):
 @pytest.mark.parametrize("group", GROUPS)
 def test_group_attribute_labels(archive, oracle, group):
     """NodeLabels merges the members' labels, keeping the first value seen (internal/common/common.go:39),
-    so only labels every member shares have a defined value."""
+    so only labels every member shares have a defined value. Scrape labels are dropped."""
 
     collected = label_map(_group_row(archive, "node_group/attributes.csv", group)["NodeLabels"])
     missing = {k: v for k, v in _shared_labels(oracle, GROUPS[group]).items() if collected.get(k) != v}
     assert not missing, f"shared labels missing or wrong: {missing}"
+    assert sorted(SCRAPE_LABELS & collected.keys()) == [], f"node_group/attributes.csv {group} NodeLabels"
 
 
 # --- cluster/ ----------------------------------------------------------------
