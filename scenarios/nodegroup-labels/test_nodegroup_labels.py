@@ -1,8 +1,8 @@
 """A node exporter scraped as kube-prometheus-stack does it, with no `node` label.
 
 `instance` is the exporter pod's IP and port, so the collector maps each series to a node through the pod's
-IP (internal/node/node.go:552-568). Two workers in one label-derived node group each run a pinned exporter
-fixture; node, group and cluster usage files must hold the per-node fixture values. Node-group membership and
+IP (the pod-IP query wrapper, `queryWrappersMap` in internal/node/node.go). Two workers in one label-derived
+node group each run a pinned exporter fixture; node, group and cluster usage files must hold the per-node fixture values. Node-group membership and
 resource totals are covered by node-pressure and nodegroup-roles.
 """
 
@@ -166,7 +166,7 @@ ROW = {"ClusterName": "nodegroup-labels", "NodeGroupName": "mvp-workers"}
 RATE = {"rel": 1e-2}
 EXACT = {"rel": 0, "abs": 1e-6}
 WORKERS = [W1, W2]
-_ACTUAL = ("MemFree", "Cached", "Buffers", "SReclaimable")  # SReclaimable is added once (node/node.go:633-644)
+_ACTUAL = ("MemFree", "Cached", "Buffers", "SReclaimable")  # SReclaimable is added once (node.MemActualQuery)
 
 
 def _memory(n, *subtract):
@@ -176,7 +176,8 @@ def _memory(n, *subtract):
 
 # stem, column, value per node, how node_group/ and cluster/ combine the workers (None: node/ only), tolerance
 FAMILIES = [
-    # CPU utilization is averaged over nodes on purpose (nodegroup/nodegroup.go:387)
+    # Core-weighted (node.AggregateCpuUtilizationQuery); both workers have 2 cores, so it equals the node mean.
+    # node-exporter checks the weighting with unequal nodes.
     ("cpu_utilization", "CpuUtilization", lambda n: 100 * sum(u + s for u, s in EXPORTER_CPU[n]) / len(EXPORTER_CPU[n]), statistics.mean, RATE),
     ("memory_raw_bytes", "MemoryBytes", lambda n: _memory(n, "MemFree"), sum, EXACT),
     ("memory_utilization", "MemoryUtilization", lambda n: 100 * _memory(n, "MemFree") / EXPORTER_MEMORY[n]["MemTotal"], None, EXACT),
@@ -240,7 +241,8 @@ def test_pod_ip_exporter_series(archive, path, keys, column, expected, tolerance
 
 @pytest.mark.parametrize("path", ["node/memory_ws.csv", "node/memory_ws_utilization.csv"])
 def test_working_set_series_follow_the_collector_grid(archive, path):
-    """The real cAdvisor root cgroup of every node, so only identities and the grid are checked (node.go:621,650)."""
+    """The real cAdvisor root cgroup of every node, so only identities and the grid are checked
+    (node.workingSetQuery, node.getWorkingSetMetrics)."""
 
     audit_time = archive.csv("node_group/config.csv").one(**ROW)["AuditTime"]
     identities = [("nodegroup-labels", n) for n in (CP, W1, W2)]

@@ -56,7 +56,7 @@ MIB = 2**20
 HPA_TARGETS = {("cpu", "utilization"): 50, ("memory", "average"): 64 * MIB}
 # duo-hpa's ContainerResource CPU utilization targets (percent) per container, as workload.yaml declares them
 DUO_NAMESPACE, DUO_TARGETS = "ksmr-duo", {"main": 40, "sidecar": 90}
-# only the keys the quotas set produce files (rq/rq.go:221-243); one HPA file per spec field and target metric type
+# only the keys the quotas set produce files (rq.Metrics); one HPA file per spec field and target metric type
 RQ_FILES = ("rq/attributes.csv", "rq/config.csv", "rq/cpu_requests.csv", "rq/pods.csv")
 HPA_FILES = tuple(
     f"container/hpa_{stem}.csv"
@@ -225,8 +225,8 @@ def test_quota_cpu_requests_series(archive, oracle):
         assert float(row["CpuRequests"]) == pytest.approx(expected, abs=TOLERANCE), f"at {row['MetricTime']}"
 
 
-# The node request series deduplicates (common/workload.go:135-141); the reservation divides by allocatable summed over
-# every scrape target (node/node.go:198), so only the reservation is wrong.
+# The node request series deduplicates (common.FilterTerminatedContainers) and the reservation divides by allocatable
+# deduplicated per node (the reservation queries in node.Metrics), so neither may count the second replica.
 WORKER_SERIES = [
     ("node/cpu_request.csv", "CpuRequest", lambda oracle, selector: oracle.requests("cpu", selector) * 1000),
     ("node/cpu_reservation_percent.csv", "CpuReservationPercent", lambda oracle, selector: oracle.reservation_percent("cpu", selector)),
@@ -243,7 +243,7 @@ def test_worker_cpu_series(archive, oracle, path, column, truth):
 
 
 # --- pod quotas: pods is preferred over count/pods ----------------------------
-# Within a quota (rq/rq.go:94-97,110-113) and across a namespace's quotas (container/container.go:629), the
+# Within a quota (rq.getExistingQuotas) and across a namespace's quotas (the namespace quota query in container.Metrics), the
 # collector takes pods when it is set and count/pods otherwise, even when count/pods is tighter.
 
 
@@ -298,7 +298,7 @@ def test_namespace_pods_limit(archive, oracle):
 
 @pytest.mark.parametrize("node", [CP, W1])
 def test_node_taints(archive, oracle, node):
-    """Sorted, not a set, so a taint repeated by the second replica fails (node/collection.go:213-228)."""
+    """Sorted, not a set, so a taint repeated by the second replica fails (node getNodeTaints)."""
 
     spec = next(n for n in oracle.primary.nodes if n["metadata"]["name"] == node)["spec"]
     expected = sorted(

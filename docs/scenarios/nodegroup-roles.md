@@ -109,7 +109,7 @@ from `on-worker` plus the system pods on `worker`.
 | --- | --- | --- | --- |
 | `test_requests_match_the_cluster` | `cpu_requests.csv` in cores, `memory_requests.csv` in MiB, per group | oracle | Wrong group total or unit |
 | `test_reservation_percent_matches_the_cluster` | CPU and memory reservation percent per group | oracle | Wrong denominator |
-| `test_attribute_requests_and_limits` | `CpuRequest`, `MemoryRequest`, `CpuLimit`, `MemoryLimit` in whole mcores and MiB, truncated | oracle | Wrong rounding or unit |
+| `test_attribute_requests_and_limits` | `CpuRequest`, `MemoryRequest`, `CpuLimit`, `MemoryLimit` in whole mcores (rounded) and MiB (truncated) | oracle | Wrong rounding or unit |
 | `test_config_hardware` | CPU counts, fixed cores and threads, `HwTotalMemory` as the raw byte sum | oracle | Wrong capacity or unit |
 | `test_config_os_and_model` | `OsName` and `HwModel` equal the members' shared labels | snapshot | Wrong group metadata |
 | `test_attribute_labels` | Labels all members share appear in `NodeLabels` with their value | snapshot | Shared labels lost or wrong |

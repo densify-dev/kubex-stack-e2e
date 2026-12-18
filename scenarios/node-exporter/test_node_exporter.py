@@ -1,7 +1,8 @@
 """Node exporter metrics: every node, node group and cluster file the exporter feeds.
 
 A fixture Service named like the chart's real node exporter serves known series for every Kind node,
-each with a `node` label, so the collector attributes them by node (internal/node/node.go:401-434).
+each with a `node` label, so the collector attributes them by node (the node-label query wrapper,
+`queryWrappersMap` in internal/node/node.go).
 The two workers form one node group and the control plane is in none, so group results must exclude
 the control plane while cluster results include it. The nodes have 2, 4 and 8 CPUs, so core-weighted
 group and cluster CPU utilization differs from the node mean. Disk devices and network links the collector
@@ -139,7 +140,7 @@ def _node_exporter_series():
 # Tolerances. RATE: irate of a constant-rate counter differs from the rate by scrape-time jitter (about
 # 1e-4); every defect moves a value by at least 10%. EXACT: gauges and ratios of exact integers, written
 # with %f (5e-7). COUNT: round(increase(c[1m20s])) of a constant-rate counter, exactly 80 r. The
-# collector pads the 60s sample by one scrape on purpose (common/prometheus.go:675-697), so adjacent
+# collector pads the 60s sample by one scrape on purpose (common.adjustedInterval), so adjacent
 # samples overlap.
 RATE = {"rel": 1e-2}
 EXACT = {"rel": 0, "abs": 1e-6}
@@ -170,12 +171,12 @@ def _total(nodes, values):
 
 
 def _core_weighted(nodes, values):
-    """Busy cores over cores of all the nodes, so a bigger node weighs more (node.go:468-473)."""
+    """Busy cores over cores of all the nodes, so a bigger node weighs more (node.AggregateCpuUtilizationQuery)."""
 
     return 100 * sum(_busy(n) for n in nodes) / sum(len(CPU[n]) for n in nodes)
 
 
-_ACTUAL = ("MemFree", "Cached", "Buffers", "SReclaimable")  # SReclaimable is added once (node.go:633-644)
+_ACTUAL = ("MemFree", "Cached", "Buffers", "SReclaimable")  # SReclaimable is added once (node.MemActualQuery)
 # stem, column, value per node, how node_group/ and cluster/ combine (nodes, per-node values) (None: node/ only), tolerance
 FAMILIES = [
     ("cpu_utilization", "CpuUtilization", lambda n: 100 * _busy(n) / len(CPU[n]), _core_weighted, RATE),
@@ -310,7 +311,7 @@ def test_values_match_the_fixture(archive, path, identity, expected, column, tol
 
 
 def test_working_set_utilization_uses_allocatable_memory(archive, oracle):
-    """Divided by Kubernetes allocatable memory, not the exporter's MemTotal (node.go:625,651,660-668)."""
+    """Divided by Kubernetes allocatable memory, not the exporter's MemTotal (node.getWorkingSetMetrics)."""
 
     working_set = {(r["NodeName"], r["MetricTime"]): float(r["MemoryWs"]) for r in archive.csv("node/memory_ws.csv")}
     rows = list(archive.csv("node/memory_ws_utilization.csv"))
@@ -325,7 +326,8 @@ def test_working_set_utilization_uses_allocatable_memory(archive, oracle):
 
 
 # The collector reads the last sample of max(<metric>) by (node, instance) over the real uplinks and truncates
-# it with int() (node.go:90-100). The veth decoy's larger speed is excluded from the max (node.go:93).
+# it with int() (node.Metrics, node setValue). The veth decoy's larger speed is excluded from the max
+# (common.NetworkDeviceSelector).
 @pytest.mark.parametrize("node", NODES)
 def test_node_network_speed_and_memory_total(archive, node):
     expected = str(max(SPEED[node].values()))

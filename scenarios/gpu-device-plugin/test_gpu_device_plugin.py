@@ -43,7 +43,7 @@ _SYSTEM_NODE = {"stack-e2e-system": "system"}
 _CONTROL_PLANE_TOLERATION = [
     {"key": "node-role.kubernetes.io/control-plane", "operator": "Exists", "effect": "NoSchedule"}
 ]
-# Without nvidia.com/gpu.present the collector ignores every other NVIDIA label (node/gpu.go:73-104)
+# Without nvidia.com/gpu.present the collector ignores every other NVIDIA label (node applyGpuLabels)
 W1_GPU_LABELS = {
     "nvidia.com/gpu.present": "true",
     "nvidia.com/gpu.product": "NVIDIA-A100-SXM4-40GB",
@@ -146,8 +146,8 @@ def _on(node):
 # Truth for a container bound to N GPUs is per container instance (pod): utilization is the mean over its
 # GPUs, memory used and power are sums, and memory utilization is total used over total memory. The owner
 # aggregation (avg or max) then runs across the owner's replicas. This is the per-container aggregation the
-# collector applies on the Kubex path (container/container.go:990-1001) and to a container's memory total
-# (container/container.go:521,556). The gauges are constant, so a series is its own average and maximum.
+# collector applies to DCGM and Kubex series (container makeGpuWorkloadQueries) and to a container's memory
+# total (the GpuMemoryTotal queries in container.Metrics). The gauges are constant, so a series is its own average and maximum.
 def _container_truth(gpus, requested):
     util = statistics.mean(g.util for g in gpus)
     return {
@@ -168,7 +168,7 @@ def _owner_truth(instances, aggregate):
 
 
 def _node_truth(gpus):
-    """Per node, from that node's GPUs (node/node.go:218-228)."""
+    """Per node, from that node's GPUs (the DCGM queries in node.Metrics)."""
 
     util = statistics.mean(g.util for g in gpus)
     return {
@@ -182,7 +182,7 @@ def _node_truth(gpus):
 
 def _group_truth():
     """Members with DCGM series: utilization, gpus and mem utilization averaged over them, mem used and power summed
-    (nodegroup/nodegroup.go:443-456). The gpus value is the per-node GPUs-busy averaged over members, in the same
+    (the DCGM queries in nodegroup.Metrics). The gpus value is the per-node GPUs-busy averaged over members, in the same
     loop and wrapper as the group utilization; a group total would be 3.3."""
 
     nodes = [_node_truth(_on(n)) for n in (W1, W2, W3)]
@@ -394,7 +394,7 @@ def _expected_node_attributes(oracle, node):
     # fallback of node.setGpuCounts, which runs after the DCGM queries in node.Metrics
     total = labels.get("nvidia.com/gpu.count", str(len(gpus)) if gpus else capacity)
 
-    def whole(value):  # no GPU requests means no series, so a blank attribute (node/collection.go:118-134)
+    def whole(value):  # no GPU requests means no series, so a blank attribute (node getNodeMetric)
         return str(int(value)) if value else ""
 
     return {
@@ -413,9 +413,9 @@ def _expected_node_attributes(oracle, node):
         # Replicas per GPU, not per node: the label, else capacity slots over physical GPUs (node.setGpuCounts).
         # W2's 2 slots on DCGM's 2 GPUs give 1, not the node's allocatable 2.
         "GpuReplicas": labels.get("nvidia.com/gpu.replicas", str(int(capacity) // int(total)) if capacity else ""),
-        # the GFD and GKE labels carry the vendor (node/gpu.go:82,92); DCGM plays no part
+        # the GFD and GKE labels carry the vendor (node applyGpuLabels); DCGM plays no part
         "GpuVendor": "nvidia" if labels else "",
-        # DCGM's modelName overrides the GFD product and the GKE accelerator labels (node/node.go:103-108)
+        # DCGM's modelName overrides the GFD product and the GKE accelerator labels (the DCGM modelName query in node.Metrics)
         "GpuModel": gpus[0].card[0] if gpus else "",
         "GpuSharingStrategy": labels.get("nvidia.com/gpu.sharing-strategy", ""),
         "GpuMpsCapable": labels.get("nvidia.com/mps.capable", "false"),
@@ -524,7 +524,7 @@ def test_container_gpu_attributes(archive, oracle, target):
 @pytest.mark.parametrize("target", TARGETS, ids=TARGET_IDS)
 def test_container_gpu_memory_total(archive, target):
     """One (node, modelName) series per pod sums all of that container's GPUs; the collector averages the series with
-    integer division (container/output.go:61-64)."""
+    integer division (container writeConf)."""
 
     totals = [] if target == "others" else [sum(g.card[1] for g in _bound(pod, target[1])) for pod in CONTAINERS[target]]
     expected = "" if target == "others" else str(sum(totals) // len(totals))

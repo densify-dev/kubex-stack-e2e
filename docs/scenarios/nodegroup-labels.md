@@ -11,7 +11,7 @@ Code: [`test_nodegroup_labels.py`](../../scenarios/nodegroup-labels/test_nodegro
   port) is attributed to the node the serving pod runs on. Node, group and cluster usage files hold the
   per-node fixture values.
 - The group and cluster files combine the workers the same way as with a labelled exporter: CPU utilization
-  is averaged over nodes, memory bytes are summed, and the control plane (no exporter) does not count.
+  is core-weighted (equal to the node mean here, both workers have 2 cores), memory bytes are summed, and the control plane (no exporter) does not count.
 - Working-set series cover every node, control plane included.
 
 ## Setup
@@ -61,7 +61,7 @@ node_group/*,mvp-workers,50,31 GiB
 cluster/*,nodegroup-labels,50,31 GiB
 ```
 
-CPU utilization is averaged over the nodes. `MemoryBytes` is total minus free and is summed. The
+CPU utilization is busy cores over cores of the nodes; both workers have 2 cores, so it equals the node mean. `MemoryBytes` is total minus free and is summed. The
 control plane has no exporter, so it does not count in the group or the cluster.
 
 ## Truth sources

@@ -39,9 +39,9 @@ from harness.spec import (
 )
 
 GROUP_LABEL = "topology.kubex.ai/node-group"
-# The collector reads HwModel from this label (internal/node/node.go:297); Kind sets none of its own.
+# The collector reads HwModel from this label (node.GetOSInstanceType); Kind sets none of its own.
 INSTANCE_TYPE = "node.kubernetes.io/instance-type"
-# The collector reads VirtualDatacenter from the region label and VirtualCluster from the zone label (node.go:298-301).
+# The collector reads VirtualDatacenter from the region label and VirtualCluster from the zone label (node getArchRegionZone).
 REGION, ZONE = "topology.kubernetes.io/region", "topology.kubernetes.io/zone"
 WORKLOAD_NAMESPACE = "node-pressure-workload"
 DEDICATED = Taint(key="stack-e2e.kubex.ai/dedicated", value="pressure", effect="NoSchedule")
@@ -269,8 +269,8 @@ def _config(archive, name):
 
 @pytest.mark.parametrize("name", NODES)
 def test_node_config_hardware(archive, oracle, name):
-    """Memory is in MiB here (internal/node/output.go:41-44); physical CPUs repeat the CPU count and
-    cores per CPU and threads per core are fixed at 1 (output.go:45)."""
+    """Memory is in MiB here; physical CPUs repeat the CPU count and cores per CPU and threads per core are
+    fixed at 1 (node writeConf in internal/node/output.go)."""
 
     row = _config(archive, name)
     cpus = int(_status(oracle, name, "capacity", "cpu"))
@@ -322,7 +322,8 @@ ATTRIBUTES = [
 ]
 
 
-# The collector reads the last sample and truncates it with Go's int() (internal/node/collection.go:29-31).
+# The collector reads the last sample; CPU is rounded and memory truncated with Go's int() (node getNodeMetric).
+# The oracle's CPU totals are whole mcores here, so truncating them gives the same value.
 @pytest.mark.parametrize("column,calculation,resource,factor", ATTRIBUTES, ids=[row[0] for row in ATTRIBUTES])
 @pytest.mark.parametrize("name", NODES)
 def test_node_attribute_requests_and_limits(archive, oracle, name, column, calculation, resource, factor):
@@ -460,8 +461,8 @@ def test_group_reservation_percent_matches_the_cluster(archive, oracle, path, co
         )
 
 
-# node_group/attributes.csv holds whole numbers, CPU in mcores and memory in MiB, truncated with
-# Go's int() (internal/nodegroup/nodegroup.go:58).
+# node_group/attributes.csv holds whole numbers, CPU in mcores (rounded) and memory in MiB (truncated with Go's int(),
+# nodegroup getNodeGroupMetric). The oracle's CPU totals are whole mcores here, so truncating them gives the same value.
 @pytest.mark.parametrize("column,calculation,resource,factor", ATTRIBUTES, ids=[row[0] for row in ATTRIBUTES])
 @pytest.mark.parametrize("group", GROUPS)
 def test_group_attribute_requests_and_limits(archive, oracle, group, column, calculation, resource, factor):
@@ -472,7 +473,7 @@ def test_group_attribute_requests_and_limits(archive, oracle, group, column, cal
 @pytest.mark.parametrize("group", GROUPS)
 def test_group_config_hardware(archive, oracle, group):
     """Unlike node/config.csv (MiB), HwTotalMemory here is the raw sum of kube_node_status_capacity
-    bytes over the group (internal/nodegroup/nodegroup.go:71-78, :364-366, :113)."""
+    bytes over the group (the capacity query in nodegroup.Metrics, getNodeGroupMetric, nodegroup writeConf)."""
 
     row = _group_row(archive, "node_group/config.csv", group)
     cpus = int(oracle.capacity("cpu", _group(group)))
@@ -494,7 +495,7 @@ def test_group_config_os_and_model(archive, oracle, group):
 
 @pytest.mark.parametrize("group", GROUPS)
 def test_group_attribute_labels(archive, oracle, group):
-    """NodeLabels merges the members' labels, keeping the first value seen (internal/common/common.go:39),
+    """NodeLabels merges the members' labels, keeping the first value seen (common.AddToLabelMap),
     so only labels every member shares have a defined value. Scrape labels are dropped."""
 
     collected = label_map(_group_row(archive, "node_group/attributes.csv", group)["NodeLabels"])
@@ -512,7 +513,8 @@ def test_cluster_is_described_once(archive, path):
 
 
 def test_cluster_attributes_match_the_cluster(archive, oracle):
-    """Whole mcores and MiB, truncated (internal/cluster/cluster.go:63-69)."""
+    """Whole mcores (rounded) and MiB (truncated) (cluster getClusterMetric). The oracle's CPU totals are whole
+    mcores here, so truncating them gives the same value."""
 
     row = archive.csv("cluster/attributes.csv").one(Name=CLUSTER)
     assert row["VirtualTechnology"] == "Clusters"

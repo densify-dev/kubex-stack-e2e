@@ -198,7 +198,7 @@ def test_ephemeral_series_follow_the_collector_grid(archive, oracle, path):
 @pytest.mark.parametrize("path,column", CONTAINER_USAGE, ids=[column for _, column in CONTAINER_USAGE])
 def test_container_usage_counts_each_volume_once(archive, path, column):
     """usage = rootfs + logs + own volumes + shared volumes, each shared volume assigned to one container
-    (container.go:757-768). Each container keeps the same offset from its own usage in every row, and the
+    (the ephemeral usage query in container.Metrics). Each container keeps the same offset from its own usage in every row, and the
     offsets are {0, SHARED}: counting the shared volume twice or not at all gives something else."""
 
     offsets = {c: set() for c in CONTAINERS}
@@ -220,7 +220,7 @@ def test_container_request_and_limit_series_in_bytes(archive, oracle, path, colu
         )
 
 
-# The attributes hold the last sample in whole MiB (container.go:532-546), unlike the series above.
+# The attributes hold the last sample in whole MiB (container getContainerMetric, common.IntMiB), unlike the series above.
 @pytest.mark.parametrize("container", CONTAINERS)
 @pytest.mark.parametrize("column,kind", [("EphemeralStorageRequest", "requests"), ("EphemeralStorageLimit", "limits")])
 def test_container_attributes_in_mib(archive, oracle, container, column, kind):
@@ -238,7 +238,8 @@ def test_container_attributes_in_mib(archive, oracle, container, column, kind):
     ids=["request", "limit", "reservation"],
 )
 def test_node_request_limit_and_reservation(archive, oracle, path, column, calculation):
-    """Bytes for requests and limits, percent of allocatable for reservation (node.go:150,162,179-202)."""
+    """Bytes for requests and limits, percent of allocatable for reservation (node getNodeMetric, and the
+    reservation queries in node.Metrics)."""
 
     rows = list(archive.csv(path))
     assert rows
@@ -254,7 +255,7 @@ def test_node_request_limit_and_reservation(archive, oracle, path, column, calcu
 )
 def test_node_usage_matches_the_fixture(archive, oracle, path, column, percent):
     """Capacity minus available, and that over Kubernetes allocatable, not the exporter's capacity
-    (node.go:207-213). Allocatable is below capacity here, so utilization can exceed 100."""
+    (the ephemeral storage exporter queries in node.Metrics). Allocatable is below capacity here, so utilization can exceed 100."""
 
     rows = list(archive.csv(path))
     assert rows

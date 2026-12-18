@@ -319,7 +319,7 @@ def _mcores(value, where):
 
 
 def _mib(value, where):
-    """The collector floors MiB (common/value.go:27-29)."""
+    """The collector floors MiB (common.IntMiB)."""
 
     return int(quantity(value, where)) // MIB
 
@@ -702,7 +702,7 @@ QUOTA_SERIES = [  # path, column, key groups, factor from Kubernetes' base unit
 
 
 def _used(oracle, name, groups):
-    """status.used of the first key group the quota sets (rq/rq.go:242-243), None when it sets none."""
+    """status.used of the first key group the quota sets (common.QuotaUsageQuery), None when it sets none."""
 
     used = _quota(oracle, name)["status"]["used"]
     return next((quantity(used[k], f"{name} used {k}") for keys in groups for k in keys if k in used), None)
@@ -725,7 +725,7 @@ def test_quota_series_match_status_used(archive, oracle, path, column, groups, f
 
 # --- node/, node_group/, cluster/: terminated pods are excluded ---------------
 # The oracle counts only Running pods' live containers and running native sidecars, the collector's
-# FilterTerminatedContainers rule (common/workload.go:135-156). done and failed would add 1000m and
+# common.FilterTerminatedContainers rule. done and failed would add 1000m and
 # 512Mi of requests and 2000m and 1024Mi of limits to W2, the group and the cluster if they were counted.
 
 W2_SELECTOR, GROUP_SELECTOR = {"kubernetes.io/hostname": W2}, {GROUP_LABEL: GROUP}
@@ -831,7 +831,7 @@ def test_restart_events(archive, oracle):
     for row in crash:
         assert (row["EntityType"], row["ContainerName"]) == ("Pod", "crash")
         assert row["ExitCode"] == "42"
-        assert row["IsPid1"] == "true"  # decode check only: the restart query encodes no pid1 (container/events.go:143-147)
+        assert row["IsPid1"] == "true"  # decode check only: the restart query encodes no pid1 (container makeRestartEventQuery)
         assert _time(row["EventTime"]) in finished, f"no termination at {row['EventTime']}"
     times = [_time(r["EventTime"]) for r in crash]
     assert len(set(times)) == len(times), f"repeated EventTime in {sorted(times)}"
@@ -844,7 +844,8 @@ def test_restart_events(archive, oracle):
 
 
 def test_max_restarts_match_restarts(archive, oracle):
-    """Each 1 is one observed restart within the last minute plus the widened query window (container/container.go:793-797)."""
+    """Each 1 is one observed restart within the last minute plus the widened query window (container
+    restartsWorkloadBaseQuery, common.adjustedInterval)."""
 
     restarts, at = _restarts(oracle), _audit_time(archive)
     table = archive.csv("container/max_restarts.csv")
@@ -910,7 +911,8 @@ FINISHED_AND_RUNNING = {"churn": "CronJob", "mixed": "Job"}  # owners in cr-chur
 @pytest.mark.parametrize("entity", FINISHED_AND_RUNNING)
 def test_power_state_of_owners_with_finished_pods(archive, oracle, entity):
     """Running while any pod of the owner runs the container, however many finished pods the owner keeps. The collector
-    keeps the state of the owner's last pod series (container/collection.go:285-286); mixed's finished pod sorts last."""
+    keeps the state of the owner's pod series with the latest sample, Running on equal times (the powerSt case of
+    container getContainerMetric); the finished pods' series last as long as the running pod's."""
 
     spans, at = _spans(oracle, entity), _audit_time(archive)
     assert any(end is not None and end <= at for _, end in spans), f"no {entity} pod finished before {at}: {spans}"
@@ -941,9 +943,9 @@ JVM_IDENTITY = (CLUSTER, JVM_NAMESPACE, JVM_ENTITY, "Deployment", JVM_CONTAINER)
 
 
 def test_jvm_attributes_come_from_the_exporter(archive):
-    """Heap sizes in float MiB and the runtime details from the JMX series (container/collection.go:293-330,
-    container/output.go:213-235). Beyla also surveys this container as java; the exporter's entry replaces it by name
-    (container/runtime.go:62-72), so there is one runtime, not two."""
+    """Heap sizes in float MiB and the runtime details from the JMX series (the jvmRuntimeInfo, heapInit
+    and heapMax cases of container getContainerMetric, container writeAttrs). Beyla also surveys this container as
+    java; the exporter's entry replaces it by name (Runtimes.updateRuntime), so there is one runtime, not two."""
 
     row = _ours(archive, "container/attributes.csv", JVM_NAMESPACE).one(EntityName=JVM_ENTITY, ContainerName=JVM_CONTAINER)
     assert row["EntityType"] == "Deployment"
@@ -956,7 +958,7 @@ def test_jvm_attributes_come_from_the_exporter(archive):
 
 def test_other_containers_have_no_jvm_heap(archive):
     """db is surveyed as java but exports no JVM series, so it has no runtime details and no heap
-    (container/output.go:213-219)."""
+    (container writeAttrs)."""
 
     table = archive.csv("container/attributes.csv")
     others = [r for r in table if (r["Namespace"], r["EntityName"], r["ContainerName"]) != (JVM_NAMESPACE, JVM_ENTITY, JVM_CONTAINER)]
@@ -966,8 +968,8 @@ def test_other_containers_have_no_jvm_heap(archive):
 
 @pytest.mark.parametrize("path", JVM_FILES)
 def test_jvm_workloads_match_the_fixture(archive, path):
-    """Memory files are MiB for both aggregators (container/jvm.go:134-137). The GC file is the rate at each step, not an
-    `_over_time` (container/jvm.go:147-150)."""
+    """Memory files are MiB for both aggregators (container getJvmWorkloads). The GC file is the rate at each step, not
+    an `_over_time` (gcOverheadPct in getJvmWorkloads)."""
 
     agg, stem = path.removeprefix("container/").removesuffix(".csv").split("_", 1)
     column = "".join(word.capitalize() for word in f"{agg}_{stem}".split("_"))

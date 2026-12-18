@@ -208,7 +208,7 @@ def test_hpa_attributes_on_target_containers(archive):
         assert row["HpaName"] == name
         assert prometheus_labels(labels).items() <= label_map(row["HpaLabels"]).items(), name
         assert Counter(row["HpaTargetMetricName"].split("###")) == Counter(metric for metric, _ in HPAS[name][3]), name
-        if len(HPAS[name][3]) > 1:  # two target metrics reset the single-metric type and value (container/collection.go:565-569)
+        if len(HPAS[name][3]) > 1:  # two target metrics reset the single-metric type and value (hpa.merge)
             assert (row["HpaTargetMetricType"], row["HpaTargetMetricValue"]) == ("", ""), name
         assert Counter(row["HpaTargetMetrics"].split("###")) == _target_metrics(name), name
     targets = {(NAMESPACE, HPAS[name][0]) for name in CLASSIFIED}

@@ -110,7 +110,7 @@ The cluster files add the control plane: `cluster/cpu_requests.csv` is 2.95 core
 | `test_node_config_os_name` | `OsName` equals `nodeInfo.operatingSystem` | snapshot | Wrong OS |
 | `test_node_config_model_and_network` | `HwModel` is the instance-type label, `HwMaxNetworkIoBps` is blank without a node exporter | snapshot | Wrong model source |
 | `test_node_attributes_identify_the_node` | `VirtualTechnology`, `VirtualDomain`, `VirtualDatacenter` (region label), `VirtualCluster` (zone label), `OsArchitecture`, `ProviderId`, `K8sVersion` | snapshot | Node identity wrong, or region and zone swapped or dropped |
-| `test_node_attribute_requests_and_limits` | Whole mcores and MiB, truncated | oracle | Wrong rounding or unit |
+| `test_node_attribute_requests_and_limits` | Whole mcores (rounded) and MiB (truncated) | oracle | Wrong rounding or unit |
 | `test_node_attribute_capacity_and_allocatable` | Pods, CPU (mcores and cores), memory, ephemeral storage and 2Mi huge pages, capacity and allocatable, as Kubernetes reports | snapshot | Wrong capacity or allocatable |
 | `test_node_attribute_taints` | `NodeTaints` equals the node's taints | snapshot | Taints lost or misformatted |
 | `test_node_attribute_labels` | Every `label_*` entry in `NodeLabels` equals a Kubernetes node label, and no scrape label (`SCRAPE_LABELS`: `job`, `instance`, `namespace`, `pod` and others) is present | snapshot | Labels lost or changed, or scrape labels leak in |
@@ -125,7 +125,7 @@ The cluster files add the control plane: `cluster/cpu_requests.csv` is 2.95 core
 | `test_current_size_holds_for_every_sample` | `current_size.csv` equals the member count at every step | snapshot | Size changes or is wrong |
 | `test_group_requests_match_the_cluster` | Group requests in cores and MiB | oracle | Wrong group total |
 | `test_group_reservation_percent_matches_the_cluster` | Group reservation percent | oracle | Wrong denominator over the members |
-| `test_group_attribute_requests_and_limits` | Whole mcores and MiB, truncated | oracle | Wrong rounding or unit |
+| `test_group_attribute_requests_and_limits` | Whole mcores (rounded) and MiB (truncated) | oracle | Wrong rounding or unit |
 | `test_group_config_hardware` | CPU count, and `HwTotalMemory` as the raw byte sum over members (not MiB) | oracle | Wrong capacity or unit |
 | `test_group_config_os_and_model` | `OsName` and `HwModel` equal the members' shared labels | snapshot | Wrong group metadata |
 | `test_group_attribute_labels` | Labels all members share appear in `NodeLabels` with their value, and no `SCRAPE_LABELS` key is present | snapshot | Shared labels lost or wrong, or scrape labels leak in |
