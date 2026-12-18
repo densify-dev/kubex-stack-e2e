@@ -74,7 +74,11 @@ _CONTAINER_ATTRIBUTES = {
     ),
     **dict.fromkeys(
         ("HpaTargetMetricType", "HpaTargetMetricValue"),
-        _t(_HPA + "test_hpa_attributes_on_target_containers", _HPA + "test_single_metric_hpa_keeps_its_target_type_and_value"),
+        _t(
+            _HPA + "test_hpa_attributes_on_target_containers",
+            _HPA + "test_single_metric_hpa_keeps_its_target_type_and_value",
+            _KR + "test_hpa_targets_on_different_containers_are_all_listed",
+        ),
     ),
     **dict.fromkeys(
         ("GpuLimit", "GpuRequest", "GpuLimitFloat", "GpuRequestFloat", "GpuModel", "GpuSharingStrategy"),

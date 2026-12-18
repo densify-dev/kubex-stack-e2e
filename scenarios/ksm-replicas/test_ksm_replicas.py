@@ -331,6 +331,9 @@ def test_hpa_targets_on_different_containers_are_all_listed(archive, container):
     where = f"container/attributes.csv duo/{container}"
     assert row["HpaName"] == "duo-hpa", where
     assert row["HpaTargetMetricName"] == "cpu", where
+    # one type shared by both targets; no single value, so neither target is reported as the HPA's
+    assert row["HpaTargetMetricType"] == "utilization", where
+    assert row["HpaTargetMetricValue"] == "", where
     assert Counter(row["HpaTargetMetrics"].split("###")) == Counter(
         f"cpu|utilization|{value:.3f}" for value in DUO_TARGETS.values()
     ), where

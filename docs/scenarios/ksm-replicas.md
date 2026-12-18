@@ -123,7 +123,7 @@ that keys targets by metric and type alone drops one.
 | `test_power_state` | `Running` for `web`, `Terminated` for `done`, one row each | snapshot | Duplicate series corrupt the power state |
 | `test_namespace_pods_limit` | `NamespacePodsLimit` of both containers is the tightest `pods` over the namespace's quotas, else the tightest `count/pods` | snapshot | `count/pods` wins over `pods` |
 | `test_hpa_target_metrics_are_listed_once` | `web/app` has `HpaName` `web-hpa`, and `HpaTargetMetricName` and `HpaTargetMetrics` equal `HPA_TARGETS` as multisets | `HPA_TARGETS` | The second replica repeats a target metric, or the HPA is lost |
-| `test_hpa_targets_on_different_containers_are_all_listed` | `duo/main` and `duo/sidecar` each have `HpaName` `duo-hpa`, `HpaTargetMetricName` `cpu`, and `HpaTargetMetrics` equal to `DUO_TARGETS` as a multiset | `DUO_TARGETS` | Targets that differ only in their container collapse into one |
+| `test_hpa_targets_on_different_containers_are_all_listed` | `duo/main` and `duo/sidecar` each have `HpaName` `duo-hpa`, `HpaTargetMetricName` `cpu`, `HpaTargetMetricType` `utilization`, an empty `HpaTargetMetricValue`, and `HpaTargetMetrics` equal to `DUO_TARGETS` as a multiset | `DUO_TARGETS` | Targets that differ only in their container collapse into one, or one target is reported as the HPA's value |
 | `test_hpa_series_follow_the_grid` | Each `HPA_FILES` file holds `web-hpa` on `web/app`, and except `hpa_memory_target_avg.csv` `duo-hpa` on `duo/main` and `duo/sidecar`, once per grid step | spec, grid | The second replica's copy of an HPA series adds rows |
 
 ### rq/
