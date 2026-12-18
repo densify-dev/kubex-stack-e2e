@@ -129,7 +129,7 @@ stems are MiB (bytes / 2^20). GC overhead is the summed rate of `jvm_gc_collecti
 | --- | --- | --- | --- |
 | `test_terminal_pods_stay_terminal_and_reserve_resources` | `done` Succeeded and `failed` Failed on W2 in every snapshot, holding 1 CPU and 512Mi of requests | snapshot | The exclusion tests could not fail. Fix the setup. |
 | `test_workload_is_steady_through_the_window` | `cr-workload` pods, phases, nodes, restart counts and quota usage are identical in every snapshot | snapshot | The cluster moved. Value tests are not trustworthy. |
-| `test_quota_status_reports_cpu_under_both_keys` | Kubernetes reports `cpu` == `requests.cpu` in `cr-quota` hard and used | snapshot | The rq CPU expectation no longer holds. |
+| `test_quota_status_reports_cpu_under_both_keys` | Kubernetes reports used `cpu` == used `requests.cpu` in every quota | snapshot | The rq CPU request expectations no longer hold. |
 | `test_quotas_make_the_tightest_value_differ` | `cr-tight` `cpu` is below its `requests.cpu` and below `cr-quota`'s, and its `limits.cpu` below `cr-quota`'s | snapshot | The tightest value equals the last key's or last quota's, so the quota tests could not tell them apart. |
 | `test_crash_cadence` | `crash` restarts one at a time, at least twice, exit 42, at most 115 s apart | snapshot | The capped back-off did not apply, so restart tests have nothing to match. |
 
@@ -166,7 +166,7 @@ stems are MiB (bytes / 2^20). GC overhead is the summed rate of `jvm_gc_collecti
 | `test_churn_request_series_cover_the_grid` | A `churn` pod runs at every step, and its ephemeral-storage request series covers the grid with the spec value | snapshot, grid | Series dropped when pods turn over |
 | `test_power_state_of_owners_with_finished_pods` | `churn` and `mixed` are `Running` while any of their pods runs | snapshot | A finished pod overrides the running one |
 | `test_quota_is_described_once` | One row per quota in `config.csv` and `attributes.csv` | snapshot | Quota missing or duplicated |
-| `test_quota_description` | Per quota: `Virtual*`, `CreateTime`, `ResourceMetadata` = `status.hard` | snapshot | Description wrong |
+| `test_quota_description` | Per quota: `Virtual*`, `CreateTime`, `ResourceMetadata` = `status.hard`, each key once | snapshot | Description wrong, or a key repeated |
 | `test_quota_attributes` | Per quota and column: used columns from `status.used`, `Namespace*` the tightest alias in `status.hard`, blank when unset | snapshot | Wrong value, unit or alias choice |
 | `test_quota_series_follow_the_grid` | Each `rq/*` file holds one series per quota that sets its key, on the grid | snapshot, grid | Missing or extra series or steps |
 | `test_quota_series_match_status_used` | Each sample equals its quota's `status.used` in the file's unit | snapshot | Wrong value or unit |

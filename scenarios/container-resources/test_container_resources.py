@@ -11,6 +11,7 @@ chart's JVM job, stands in for a JMX-exporter JVM that Beyla also surveys.
 from __future__ import annotations
 
 import json
+from collections import Counter
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -386,13 +387,13 @@ def test_workload_is_steady_through_the_window(run):
 
 
 def test_quota_status_reports_cpu_under_both_keys(oracle):
-    """The rq CPU request series sums the cpu and requests.cpu keys (rq/rq.go:224), which is only right if
-    Kubernetes reports one quantity under both."""
+    """The rq CPU request series reads used requests.cpu, else cpu (common.QuotaUsageQuery), and the CpuRequest
+    attribute keeps whichever of the two the collector reads last (rq.getExistingQuotas). Both are only right if
+    Kubernetes reports one used quantity under both keys."""
 
-    status = _quota(oracle)["status"]
-    for field in ("hard", "used"):
-        values = status[field]
-        assert quantity(values["cpu"], f"{field} cpu") == quantity(values["requests.cpu"], f"{field} requests.cpu")
+    for name in QUOTAS:
+        used = _quota(oracle, name)["status"]["used"]
+        assert quantity(used["cpu"], f"{name} used cpu") == quantity(used["requests.cpu"], f"{name} used requests.cpu")
 
 
 # --- container/ ---------------------------------------------------------------
@@ -568,15 +569,20 @@ def test_container_labels_carry_the_image(archive, oracle, entity, container):
 
 
 # Quota keys per resource, in order of preference: cpu and memory are aliases of their requests.* key, and pods
-# is preferred over count/pods. The collector takes the tightest value of the first group any quota sets, within
-# one quota (rq/rq.go:84-97) and across a namespace's quotas (container/container.go:625-629).
+# is preferred over count/pods. For status.hard the collector takes the tightest value of the first group any quota
+# sets, within one quota (rq.getExistingQuotas) and across a namespace's quotas (the namespace quota query in
+# container.Metrics).
 CPU_REQUEST, CPU_LIMIT = (("requests.cpu", "cpu"),), (("limits.cpu",),)
 MEMORY_REQUEST, MEMORY_LIMIT = (("requests.memory", "memory"),), (("limits.memory",),)
 PODS = (("pods",), ("count/pods",))
 
 
 def _tightest(amounts, groups, convert):
-    """The collector's value for ``groups`` over a list of status.hard or status.used maps; "" when none sets a key."""
+    """The collector's value for ``groups`` over a list of status.hard or status.used maps; "" when none sets a key.
+
+    For status.hard the collector takes the minimum over a group's aliases. For status.used it keeps the alias it
+    reads last, which equals the minimum because Kubernetes reports one used quantity under both aliases
+    (test_quota_status_reports_cpu_under_both_keys)."""
 
     for keys in groups:
         if values := [convert(a[k], k) for a in amounts for k in keys if k in a]:
@@ -663,9 +669,9 @@ def test_quota_description(archive, oracle, name):
     assert (row["VirtualTechnology"], row["VirtualDomain"], row["VirtualDatacenter"]) == ("ResourceQuota", CLUSTER, NAMESPACE)
     assert datetime.fromisoformat(row["CreateTime"]) == datetime.fromisoformat(quota["metadata"]["creationTimestamp"])
     hard = quota["status"]["hard"]
-    assert set(filter(None, row["ResourceMetadata"].split("|"))) == {
+    assert Counter(filter(None, row["ResourceMetadata"].split("|"))) == Counter(
         f"{k}: {float(quantity(v, f'hard {k}')):.2f}" for k, v in hard.items()
-    }
+    )
 
 
 QUOTA_ATTRIBUTES = {  # column: (status field, key groups, conversion); a quota without the key leaves it blank
