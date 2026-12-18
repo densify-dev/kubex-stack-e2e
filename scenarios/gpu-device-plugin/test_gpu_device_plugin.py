@@ -390,8 +390,9 @@ def _expected_node_attributes(oracle, node):
     selector = {"kubernetes.io/hostname": node}
     spec = _node(oracle.primary, node)
     capacity, allocatable = _amount(spec, "capacity"), _amount(spec, "allocatable")
-    # Physical GPUs: the count label, else every capacity slot is one GPU (W2: no sharing, and DCGM agrees)
-    total = labels.get("nvidia.com/gpu.count", capacity)
+    # Physical GPUs: the count label, else DCGM's GPU count (W2), and only then the capacity slots, the last
+    # fallback of node.setGpuCounts, which runs after the DCGM queries in node.Metrics
+    total = labels.get("nvidia.com/gpu.count", str(len(gpus)) if gpus else capacity)
 
     def whole(value):  # no GPU requests means no series, so a blank attribute (node/collection.go:118-134)
         return str(int(value)) if value else ""
@@ -402,14 +403,15 @@ def _expected_node_attributes(oracle, node):
         "CapacityGpu": capacity,
         "AllocatableGpu": allocatable,
         "GpuTotal": total,
-        # Usable memory of the whole node: the per-GPU label times the GPU count, or DCGM's sum when unlabelled (W2)
+        # Usable memory of the whole node: the per-GPU memory label times GpuTotal from whichever source set it
+        # (node.applyGpuMemoryLabel), else DCGM's sum (W2)
         "GpuMemoryTotal": (
-            str(int(labels["nvidia.com/gpu.memory"]) * int(labels["nvidia.com/gpu.count"]))
-            if {"nvidia.com/gpu.memory", "nvidia.com/gpu.count"} <= labels.keys()
+            str(int(labels["nvidia.com/gpu.memory"]) * int(total))
+            if "nvidia.com/gpu.memory" in labels
             else str(sum(g.card[1] for g in gpus)) if gpus else ""
         ),
-        # Replicas per GPU, not per node: the label, else capacity slots over physical GPUs (node/gpu.go:117-139).
-        # W2's 2 slots on 2 GPUs give 1, not the node's allocatable 2.
+        # Replicas per GPU, not per node: the label, else capacity slots over physical GPUs (node.setGpuCounts).
+        # W2's 2 slots on DCGM's 2 GPUs give 1, not the node's allocatable 2.
         "GpuReplicas": labels.get("nvidia.com/gpu.replicas", str(int(capacity) // int(total)) if capacity else ""),
         # the GFD and GKE labels carry the vendor (node/gpu.go:82,92); DCGM plays no part
         "GpuVendor": "nvidia" if labels else "",
