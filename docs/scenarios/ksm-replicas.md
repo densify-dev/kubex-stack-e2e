@@ -146,6 +146,8 @@ that keys targets by metric and type alone drops one.
   The suite does not change the cluster in the window.
 - HPA series files (`container/hpa_*.csv`) are only checked to exist here; [hpa-orphans](hpa-orphans.md)
   checks their values with one kube-state-metrics.
+- `MaxRestarts` with two kube-state-metrics replicas: no container restarts here, so a doubled count reads 0
+  either way. [container-resources](container-resources.md) checks restarts with one replica.
 
 ## Extend
 

@@ -859,6 +859,13 @@ def test_max_restarts_match_restarts(archive, oracle):
     assert all(float(r["MaxRestarts"]) == 0 for r in quiet), [r for r in quiet if float(r["MaxRestarts"])]
 
 
+def test_max_restarts_follow_the_grid(archive):
+    """One row per owner container and step: web, agent and batch run two pods each, which must not give a row per pod."""
+
+    identities = [(CLUSTER, NAMESPACE, e, ENTITY_TYPES[e], c) for e, c in CONTAINERS if e not in TERMINAL]
+    assert_metric_grid(_ours(archive, "container/max_restarts.csv"), KEYS, identities, _grid(archive))
+
+
 def _churn_pods(oracle, entity):
     """Pods of an owner in cr-churn, the latest status per uid over all snapshots."""
 

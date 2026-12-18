@@ -266,7 +266,7 @@ INVENTORY: dict[str, dict[str, str]] = {
         for agg in ("avg", "max")
         for col in ["".join(w.capitalize() for w in f"{agg}_{stem}".split("_"))]
     },
-    "container/max_restarts.csv": _csv(CO + "MaxRestarts", MaxRestarts=_t(_CR + "test_max_restarts_match_restarts")),
+    "container/max_restarts.csv": _csv(CO + "MaxRestarts", MaxRestarts=_t(_CR + "test_max_restarts_match_restarts", _CR + "test_max_restarts_follow_the_grid")),
     "container/avg_cpu_mcores_workload.csv": _csv(CO + "AvgCpuMcores", AvgCpuMcores=_CAD_USAGE),
     "container/avg_custom_cpu_mcores_workload.csv": _csv(CO + "AvgCustomCpuMcores", AvgCustomCpuMcores=_CAD_USAGE),
     "container/avg_mem_workload.csv": _csv(CO + "AvgMem", AvgMem=_CAD_USAGE),

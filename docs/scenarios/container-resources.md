@@ -162,6 +162,7 @@ stems are MiB (bytes / 2^20). GC overhead is the summed rate of `jvm_gc_collecti
 | `test_jvm_workloads_match_the_fixture` | Each of the 12 `container/{avg,max}_jvm_*.csv` holds only the fixture container, on the grid, with the fixture value | fixture, grid | Wrong aggregation, MiB conversion or GC rate |
 | `test_restart_events` | `events.csv` holds only `crash` rows, with exit 42 and an `EventTime` that matches an observed termination. No duplicates. Every termination safely inside the window has exactly one event. | snapshot | Restart events lost, invented or duplicated |
 | `test_max_restarts_match_restarts` | `max_restarts.csv` for `crash` is on the grid and 0 or 1. Each 1 matches an observed restart, and no observed restart is missing. All other containers are 0. | snapshot, grid | Restart series wrong |
+| `test_max_restarts_follow_the_grid` | `max_restarts.csv` has one row per `cr-workload` owner container and step, including `web`, `agent` and `batch`, which run two pods each | grid | A row per pod instead of per owner |
 | `test_churn_request_series_cover_the_grid` | A `churn` pod runs at every step, and its ephemeral-storage request series covers the grid with the spec value | snapshot, grid | Series dropped when pods turn over |
 | `test_power_state_of_owners_with_finished_pods` | `churn` and `mixed` are `Running` while any of their pods runs | snapshot | A finished pod overrides the running one |
 | `test_quota_is_described_once` | One row per quota in `config.csv` and `attributes.csv` | snapshot | Quota missing or duplicated |
