@@ -14,9 +14,10 @@ Code: [`test_node_exporter.py`](../../scenarios/node-exporter/test_node_exporter
   2, 4 and 8 CPUs, so core-weighted CPU utilization (busy cores over cores) differs from the node mean.
 - Network files count node-boundary traffic only. Two real uplinks (`eth0`, `ens5`) both count. Devices
   the collector filters out are served with rates far above the real ones: a `dm-0` disk, the loopback,
-  and the internal links of each common CNI (`NIC_DECOYS`: generic `veth`, Calico, Cilium, Flannel, AWS VPC
-  CNI, Azure, OVN-Kubernetes, GKE). The `veth` decoy also has a huge link speed. A missing filter changes
-  the totals or the speed.
+  the internal links of each common CNI (`NIC_DECOYS`: generic `veth`, Calico, Cilium, Flannel, AWS VPC
+  CNI, Azure, OVN-Kubernetes, GKE), the OVS bridges `br-ex` and `breth0`, the VLAN sub-interface `eth0.100`
+  and the bond master `bond0`. The `veth` decoy also has a huge link speed. A missing filter changes the
+  totals or the speed.
 - Working-set utilization divides by Kubernetes allocatable memory, not by the exporter's `MemTotal`.
 - The collector detects the exporter (a missing exporter fails `test_expected_files`) and records each node's maximum network speed.
 
@@ -29,7 +30,7 @@ Code: [`test_node_exporter.py`](../../scenarios/node-exporter/test_node_exporter
 | Fixtures | `kubex-prometheus-node-exporter`: stands in for the chart's node exporter of the same name (the chart's copy is disabled). Serves CPU (2, 4 and 8 cores), memory, disk, NIC, OOM and throttle series for all three nodes, each with a `node` label. Rates scale per node with `SCALE` (1, 2, 4). |
 | Collector settings | `Collection(interval="minutes", interval_size=1, sample_rate=1)`, `node_group_list=label_topology_kubex_ai_node_group`. Beyla, GPU process exporter, node labeler and the ephemeral-storage exporter are disabled. Real cAdvisor stays on. |
 | Window | 240 s, because the collector queries `increase(...[1m20s])` |
-| Readiness gates | `exporter-node-labels` (3), `exporter-cpus` (14), `exporter-nics` (51: 2 uplinks, 14 internal links and the loopback per node), `group-labels` (2), `root-working-set` (3), `allocatable-memory` (3) |
+| Readiness gates | `exporter-node-labels` (3), `exporter-cpus` (14), `exporter-nics` (63: 2 uplinks, 18 decoy links and the loopback per node), `group-labels` (2), `root-working-set` (3), `allocatable-memory` (3) |
 | Snapshots | nodes and pods only |
 
 ```mermaid
@@ -56,7 +57,8 @@ node and are not scaled.
 ### node/, node_group/ and cluster/ exporter files
 
 The collector reads `node_cpu_seconds_total`, `node_memory_*_bytes`, `node_disk_*_total`,
-`node_network_*_total` (excluding `dm-.*` disks, the loopback and CNI-internal links), `node_vmstat_oom_kill`
+`node_network_*_total` (excluding `dm-.*` disks, the loopback, CNI-internal links, OVS bridges, VLAN
+sub-interfaces and bond or team masters), `node_vmstat_oom_kill`
 and `node_cpu_core_throttles_total`, attributed to nodes by the `node` label. Node files hold one row
 per node. Group and cluster files sum node values, except CPU utilization, which is busy cores over
 cores of all the member nodes.
@@ -121,7 +123,7 @@ Both tests below run once per file. `EXPORTER_FILES` has 51 files, the `FAMILIES
 | Test | Asserts | Truth | A failure means |
 | --- | --- | --- | --- |
 | `test_exporter_series_follow_the_collector_grid` | Node files hold the three nodes, group files `ne-workers` only, cluster files one row, each on every grid step | grid | A node is missing or extra, the control plane leaks into a group, or steps are missing |
-| `test_values_match_the_fixture` | Every row of the 49 fixture-valued files equals the value `FAMILIES` computes for its node, group or cluster | fixture | Wrong value, unit, device filter (a CNI-internal link counted, or an uplink dropped) or node combination (a node mean instead of core weighting) |
+| `test_values_match_the_fixture` | Every row of the 49 fixture-valued files equals the value `FAMILIES` computes for its node, group or cluster | fixture | Wrong value, unit, device filter (a decoy link counted, or an uplink dropped) or node combination (a node mean instead of core weighting) |
 
 Tolerances are the named constants `RATE` (counter rates, 1 % for scrape jitter), `EXACT` (gauges and
 ratios) and `COUNT` (event counts, exact whole numbers).
@@ -137,8 +139,10 @@ ratios) and `COUNT` (event counts, exact whole numbers).
 
 - A collector configured for several clusters. Each run has one, so the reclaimable-memory adjustment
   in the `memory_actual_*` files is not checked across clusters.
-- Bond (`bond*`) and OVS bridge (`br-ex`) devices: whether they count as uplinks is undecided.
-- Only the `veth` decoy has a link speed, so the speed filter is checked against it alone.
+- Only the `veth` decoy has a link speed, so the speed filter is checked against it alone. The collector
+  keeps bond and team masters in the speed maximum while excluding them from traffic; that split is not
+  checked, because a `bond0` speed would have to beat an uplink and change a node's expected speed.
+- `team*` masters are not served.
 - Two scrape jobs serving the same node exporter series (duplicate exporter targets).
 - `MemoryWs` values come from real cAdvisor, which has no independent truth. Their grid is checked, and
   `MemoryWsUtilization` is checked against them.
@@ -150,5 +154,5 @@ ratios) and `COUNT` (event counts, exact whole numbers).
   updating.
 - **New node.** Add it to `CLUSTER_SPEC` and to `SCALE`, `CPU`, `MEMORY` and `SPEED`. The readiness counts
   follow the constants.
-- **New internal link.** Add its name to `NIC_DECOYS`.
+- **New excluded link.** Add its name to `NIC_DECOYS`.
 - Follow [extending.md](../extending.md) for the general steps.

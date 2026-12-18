@@ -5,8 +5,9 @@ each with a `node` label, so the collector attributes them by node (internal/nod
 The two workers form one node group and the control plane is in none, so group results must exclude
 the control plane while cluster results include it. The nodes have 2, 4 and 8 CPUs, so core-weighted
 group and cluster CPU utilization differs from the node mean. Disk devices and network links the collector
-filters out (loopback and each common CNI's internal links) are served too, with rates far above the real
-ones, so a missing filter changes the result. A second uplink must still count.
+filters out (loopback, each common CNI's internal links, OVS bridges, a VLAN sub-interface and a bond
+master) are served too, with rates far above the real ones, so a missing filter changes the result. A second
+uplink must still count.
 """
 
 from __future__ import annotations
@@ -75,9 +76,10 @@ DISKS = {"vda": (100_000, 300_000, 10, 30), "vdb": (50_000, 100_000, 5, 10)}
 # per-second base rates (x SCALE): receive_bytes, transmit_bytes, receive_packets, transmit_packets
 # Two real uplinks: both carry node-boundary traffic and both count.
 NICS = {"eth0": (1_000_000, 500_000, 1_000, 500), "ens5": (200_000, 100_000, 200, 100)}
-# Same on every node, not scaled. The collector excludes dm-.* disks (node.go:253-268) and counts only
-# node-boundary traffic: loopback and the internal links each CNI creates are excluded
-# (common/workload.go:131-132). The veth's fake speed is above every uplink, so a broken filter wins the max.
+# Same on every node, not scaled. The collector excludes dm-.* disks (common.DiskWorkloadQueries) and counts
+# only node-boundary traffic: loopback, the internal links each CNI creates, OVS bridges, VLAN sub-interfaces
+# and bond masters (counted again in their member NICs) are excluded (common.NetworkTrafficDeviceSelector in
+# internal/common/workload.go). The veth's fake speed is above every uplink, so a broken filter wins the max.
 DISK_DECOY = ("dm-0", (10_000_000, 10_000_000, 1_000, 1_000))
 NIC_DECOYS = [
     "veth1a2b3c",  # generic pod veth
@@ -88,6 +90,9 @@ NIC_DECOYS = [
     "azv1a2b3c4d5e6",  # Azure CNI
     "ovn-k8s-mp0", "genev_sys_6081", "1a2b3c4d5e6f7a8",  # OVN-Kubernetes: management port, Geneve, 15-hex pod veth
     "gke1a2b3c4d5e6",  # GKE without Dataplane V2: gke + hex pod veth
+    "br-ex", "breth0",  # OVN-Kubernetes / OpenShift OVS bridges over the uplink
+    "eth0.100",  # VLAN sub-interface of an uplink
+    "bond0",  # bond master: its traffic is the sum of its member NICs
 ]
 NIC_DECOY_RATES = (50_000_000, 50_000_000, 50_000, 50_000)
 NIC_DECOY_SPEED = ("veth1a2b3c", 5_000_000_000)
