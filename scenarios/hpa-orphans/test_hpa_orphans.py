@@ -239,8 +239,9 @@ def test_orphan_config(archive):
 
 
 def test_orphan_attributes_describe_their_targets(archive):
-    """The HPA spec is the truth. An orphan has no scale target to attach to, so the collector creates it
-    without its target metrics (container/collection.go:593-596,633) and prints the unknown marker."""
+    """The HPA spec is the truth. An orphan has no scale target to attach to, but the collector still creates it
+    with its target metrics (container getHpa and newHpa), so they print as for a classified HPA. Two target
+    metrics reset the single-metric type and value (hpa.merge)."""
 
     attributes = archive.csv("hpa/hpa_extra_attributes.csv")
     for name in ORPHANS:
